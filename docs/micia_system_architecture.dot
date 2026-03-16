@@ -1,0 +1,346 @@
+digraph MicIA_System {
+    /* ──────────────────────────────────────────────────────────────
+       MicIA Unified Platform – System Architecture
+       Generated: 2026-01-26
+       ────────────────────────────────────────────────────────────── */
+
+    rankdir=TB;
+    fontname="Segoe UI";
+    fontsize=12;
+    compound=true;
+    newrank=true;
+    nodesep=0.6;
+    ranksep=0.8;
+    splines=polyline;
+
+    /* ── Global defaults ── */
+    node [fontname="Segoe UI", fontsize=10, style=filled, color="#333333"];
+    edge [fontname="Segoe UI", fontsize=8, color="#666666"];
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYER 0 – MOBILE CLIENT
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_mobile {
+        label="Mobile Client (React Native / Expo)";
+        style=filled; fillcolor="#E3F2FD"; color="#1565C0";
+        fontsize=11; fontcolor="#1565C0";
+
+        apk [label="APK\nMicIA Bodycam", shape=box3d,
+             fillcolor="#BBDEFB", color="#1565C0"];
+        cam [label="Cámara\n(frames @ 1 fps)", shape=component,
+             fillcolor="#BBDEFB", color="#1565C0"];
+        mic [label="Micrófono\n(audio WAV)", shape=component,
+             fillcolor="#BBDEFB", color="#1565C0"];
+
+        cam -> apk [label="JPG", color="#1565C0"];
+        mic -> apk [label="WAV", color="#1565C0"];
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYER 1 – BL-API GATEWAY  (FastAPI)
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_blapi {
+        label="BL-API Gateway  (FastAPI :8000)";
+        style=filled; fillcolor="#FFF3E0"; color="#E65100";
+        fontsize=11; fontcolor="#E65100";
+
+        ep_frames [label="/api/sessions/\nupload/frames", shape=cds,
+                   fillcolor="#FFE0B2", color="#E65100"];
+        ep_audio  [label="/api/sessions/\nupload/audio", shape=cds,
+                   fillcolor="#FFE0B2", color="#E65100"];
+        ep_final  [label="/api/sessions/\nfinalize", shape=cds,
+                   fillcolor="#FFE0B2", color="#E65100"];
+        ep_auth   [label="/auth\n(JWT + bcrypt)", shape=cds,
+                   fillcolor="#FFE0B2", color="#E65100"];
+        ep_query  [label="Query Endpoints\n/timeline /charts\n/neo4j /results", shape=cds,
+                   fillcolor="#FFE0B2", color="#E65100"];
+        ep_health [label="/health", shape=cds,
+                   fillcolor="#FFE0B2", color="#E65100"];
+        ep_dash   [label="/dashboard\n(Static Web UI)", shape=cds,
+                   fillcolor="#FFE0B2", color="#E65100"];
+    }
+
+    /* APK -> BL-API */
+    apk -> ep_auth   [label="1. Login",     lhead=cluster_blapi, color="#E65100"];
+    apk -> ep_frames [label="2. Frames",    color="#E65100"];
+    apk -> ep_audio  [label="3. Audio",     color="#E65100"];
+    apk -> ep_final  [label="4. Finalize",  color="#E65100"];
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYER 2 – STORAGE TIER
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_storage {
+        label="Storage Tier (Docker)";
+        style=filled; fillcolor="#F3E5F5"; color="#6A1B9A";
+        fontsize=11; fontcolor="#6A1B9A";
+
+        minio    [label="MinIO\nObject Storage\n:9000/:9001\n\nbuckets:\nmicia-sessions\nmicia-frames\nmicia-audio",
+                  shape=cylinder, fillcolor="#CE93D8", color="#6A1B9A"];
+        mongodb  [label="MongoDB 7.0\nDocument DB\n:27017\n\ncollections:\nsessions\npipeline_results\nanalyses",
+                  shape=cylinder, fillcolor="#CE93D8", color="#6A1B9A"];
+        redis    [label="Redis 7\nMessage Queue\n:6379\n\nqueue:\npipeline_jobs",
+                  shape=cylinder, fillcolor="#CE93D8", color="#6A1B9A"];
+        neo4j    [label="Neo4j 5.15\nGraph DB\n:7474/:7687\n\nnodes:\nSession, Segment\nProduct, Correlation",
+                  shape=cylinder, fillcolor="#CE93D8", color="#6A1B9A"];
+        milvus   [label="Milvus 2.3\nVector DB\n:19530\n\ncollections:\nproductos_farmacia\nfarmacia_sku\nfarmacia_insatisfaccion\nfarmacia_promociones",
+                  shape=cylinder, fillcolor="#CE93D8", color="#6A1B9A"];
+        etcd     [label="etcd\n(Milvus meta)", shape=cylinder,
+                  fillcolor="#E1BEE7", color="#6A1B9A"];
+        milvus_minio [label="MinIO\n(Milvus storage)\n:9010",
+                      shape=cylinder, fillcolor="#E1BEE7", color="#6A1B9A"];
+
+        etcd -> milvus [style=dashed, color="#9C27B0", label="meta"];
+        milvus_minio -> milvus [style=dashed, color="#9C27B0", label="data"];
+    }
+
+    /* BL-API -> Storage */
+    ep_frames -> minio   [label="store frames",  color="#6A1B9A"];
+    ep_audio  -> minio   [label="store audio",   color="#6A1B9A"];
+    ep_final  -> redis   [label="lpush job",     color="#D32F2F", penwidth=2];
+    ep_final  -> mongodb [label="session meta",  color="#6A1B9A"];
+    ep_query  -> mongodb [label="read results",  color="#6A1B9A", style=dashed];
+    ep_query  -> neo4j   [label="temporal query", color="#6A1B9A", style=dashed];
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYER 3 – EXTERNAL AI SERVICES
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_external {
+        label="External AI Services";
+        style=filled; fillcolor="#E8F5E9"; color="#2E7D32";
+        fontsize=11; fontcolor="#2E7D32";
+
+        whisperx [label="WhisperX\nTranscription +\nDiarization\n(HTTPS API)",
+                  shape=doubleoctagon, fillcolor="#A5D6A7", color="#2E7D32"];
+        gemini   [label="Google Gemini\n2.0 Flash\nVision + Text LLM\n(API Key)",
+                  shape=doubleoctagon, fillcolor="#A5D6A7", color="#2E7D32"];
+        harmony  [label="Harmony LLM\n(NIM / GPT OSS 120B)\n10 Prompts\n(OpenAI-compat API)",
+                  shape=doubleoctagon, fillcolor="#A5D6A7", color="#2E7D32"];
+        embedsvc [label="Embeddings\nService\n(nomic-embed)",
+                  shape=doubleoctagon, fillcolor="#A5D6A7", color="#2E7D32"];
+        eaas     [label="EAAS\nEncryption\nService",
+                  shape=doubleoctagon, fillcolor="#C8E6C9", color="#2E7D32"];
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYER 4 – LOCAL AI MODELS (inside pipeline container)
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_local_ai {
+        label="Local AI Models (Pipeline Container)";
+        style=filled; fillcolor="#FFFDE7"; color="#F57F17";
+        fontsize=11; fontcolor="#F57F17";
+
+        yolo [label="YOLOv8n\nObject Detection\n(ultralytics)",
+              shape=hexagon, fillcolor="#FFF9C4", color="#F57F17"];
+        clip [label="CLIP\nViT-B/32\nImage Embeddings\n(transformers)",
+              shape=hexagon, fillcolor="#FFF9C4", color="#F57F17"];
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYER 5 – PIPELINE SERVICE (LangGraph Worker)
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_pipeline {
+        label="Pipeline Service  (LangGraph Worker)";
+        style=filled; fillcolor="#ECEFF1"; color="#37474F";
+        fontsize=12; fontcolor="#37474F";
+
+        worker [label="Worker\nblpop pipeline_jobs",
+                shape=box, fillcolor="#CFD8DC", color="#37474F"];
+
+        /* ── Router ── */
+        router [label="audio_video\n_router", shape=diamond,
+                fillcolor="#FFAB91", color="#BF360C"];
+
+        /* ── AUDIO BRANCH ── */
+        subgraph cluster_audio {
+            label="Audio Pipeline";
+            style=filled; fillcolor="#E1F5FE"; color="#0277BD";
+            fontsize=10; fontcolor="#0277BD";
+
+            a_download   [label="audio_download\n(MinIO → local)",
+                          shape=box, fillcolor="#B3E5FC", color="#0277BD"];
+            a_clean      [label="audio_clean\n(pass-through)",
+                          shape=box, fillcolor="#B3E5FC", color="#0277BD"];
+            a_transcribe [label="audio_transcribe\n→ WhisperX API",
+                          shape=box, fillcolor="#4FC3F7", color="#01579B", fontcolor="white"];
+            a_anonymize  [label="audio_anonymize\n→ EAAS (optional)",
+                          shape=box, fillcolor="#B3E5FC", color="#0277BD", style="filled,dashed"];
+            a_separate   [label="audio_separate\n(by speaker)",
+                          shape=box, fillcolor="#B3E5FC", color="#0277BD"];
+            a_analyze    [label="audio_analyze\n→ 10 Harmony Prompts\n→ RAG (Milvus)\n62.8s avg",
+                          shape=box, fillcolor="#4FC3F7", color="#01579B", fontcolor="white"];
+
+            a_download -> a_clean -> a_transcribe -> a_anonymize -> a_separate -> a_analyze;
+        }
+
+        /* ── VIDEO BRANCH ── */
+        subgraph cluster_video {
+            label="Video Pipeline";
+            style=filled; fillcolor="#FFF8E1"; color="#FF8F00";
+            fontsize=10; fontcolor="#FF8F00";
+
+            v_receive [label="video_receive\n(MinIO → local)\n127 frames",
+                       shape=box, fillcolor="#FFECB3", color="#FF8F00"];
+            v_yolo    [label="video_yolo\n→ YOLOv8n\ndetect objects\n(30 frames max)",
+                       shape=box, fillcolor="#FFD54F", color="#E65100", fontcolor="#333"];
+            v_clip    [label="video_clip\n→ CLIP ViT-B/32\ngenerate embeddings",
+                       shape=box, fillcolor="#FFD54F", color="#E65100", fontcolor="#333"];
+            v_match   [label="video_match\n→ Milvus search\nSKU matching",
+                       shape=box, fillcolor="#FFD54F", color="#E65100", fontcolor="#333"];
+            v_gemini  [label="video_gemini\n→ Gemini 2.0 Flash\nscene analysis\n(5 key frames)",
+                       shape=box, fillcolor="#FFD54F", color="#E65100", fontcolor="#333"];
+            v_cleanup [label="video_cleanup\n(temp files)",
+                       shape=box, fillcolor="#FFECB3", color="#FF8F00"];
+
+            v_receive -> v_yolo -> v_clip -> v_match -> v_gemini -> v_cleanup;
+        }
+
+        /* ── YOLO retry router ── */
+        yolo_router [label="yolo_result\n_router", shape=diamond,
+                     fillcolor="#FFAB91", color="#BF360C"];
+
+        /* ── JOIN ── */
+        join_av [label="join_av\n(sync barrier)\nAudio ✅ Video ✅",
+                 shape=parallelogram, fillcolor="#B0BEC5", color="#37474F"];
+
+        /* ── FUSION ── */
+        subgraph cluster_fusion {
+            label="Fusion & Output";
+            style=filled; fillcolor="#FCE4EC"; color="#880E4F";
+            fontsize=10; fontcolor="#880E4F";
+
+            ts_router [label="timestamping\n_router", shape=diamond,
+                       fillcolor="#FFAB91", color="#BF360C"];
+            timestamp [label="timestamping\n⏱️ Unify audio+video\nby timestamp\ncorrelation window=3s",
+                       shape=box, fillcolor="#F48FB1", color="#880E4F"];
+            neo4j_r   [label="neo4j_router", shape=diamond,
+                       fillcolor="#FFAB91", color="#BF360C"];
+            neo4j_p   [label="neo4j_persist\n📊 Graph timeline\nSession→Segment→Product",
+                       shape=box, fillcolor="#F48FB1", color="#880E4F"];
+            consolid  [label="consolidate\n📦 Gemini correlation\naudio ↔ video\nmaster product list",
+                       shape=box, fillcolor="#EC407A", color="#880E4F", fontcolor="white"];
+            encrypt   [label="encrypt\n🔐 EAAS\n(optional)",
+                       shape=box, fillcolor="#F48FB1", color="#880E4F", style="filled,dashed"];
+            persist   [label="persist_mongo\n💾 MongoDB\npipeline_results",
+                       shape=box, fillcolor="#EC407A", color="#880E4F", fontcolor="white"];
+        }
+
+        /* ── Pipeline internal edges ── */
+        worker  -> router;
+
+        router -> a_download [label="audio+video\nor audio_only", color="#0277BD"];
+        router -> v_receive  [label="video_only", color="#FF8F00"];
+
+        a_analyze -> v_receive [label="start_video\n(if frames)", style=dashed, color="#999999"];
+        a_analyze -> join_av   [label="go_join", color="#0277BD"];
+
+        v_yolo -> yolo_router [style=invis, weight=0];
+        yolo_router -> v_clip [label="continue", color="#FF8F00"];
+        yolo_router -> join_av [label="skip", style=dashed, color="#999999"];
+
+        v_cleanup -> join_av [color="#FF8F00"];
+
+        join_av -> ts_router;
+        ts_router -> timestamp [label="run", color="#880E4F"];
+        ts_router -> consolid  [label="skip", style=dashed, color="#999999"];
+
+        timestamp -> neo4j_r;
+        neo4j_r -> neo4j_p   [label="persist", color="#880E4F"];
+        neo4j_r -> consolid  [label="skip", style=dashed, color="#999999"];
+
+        neo4j_p -> consolid;
+        consolid -> encrypt -> persist;
+    }
+
+    /* ── Worker ← Redis ── */
+    redis -> worker [label="blpop\npipeline_jobs", color="#D32F2F", penwidth=2];
+
+    /* ── Pipeline → Storage ── */
+    a_download  -> minio   [label="download\naudio",   color="#6A1B9A", style=dashed, ltail=cluster_audio];
+    v_receive   -> minio   [label="download\nframes",  color="#6A1B9A", style=dashed, ltail=cluster_video];
+    persist     -> mongodb [label="upsert\nresults",   color="#6A1B9A", penwidth=2];
+    neo4j_p     -> neo4j   [label="persist\ntimeline", color="#6A1B9A"];
+    v_match     -> milvus  [label="vector\nsearch",    color="#6A1B9A", style=dashed];
+    a_analyze   -> milvus  [label="RAG\nembeddings",   color="#6A1B9A", style=dashed];
+
+    /* ── Pipeline → External AI ── */
+    a_transcribe -> whisperx [label="POST /transcribe\n-diarization",   color="#2E7D32", penwidth=2];
+    a_analyze    -> harmony  [label="10 prompts\nHTTP/OpenAI",          color="#2E7D32", penwidth=2];
+    a_analyze    -> embedsvc [label="embed texts",                       color="#2E7D32", style=dashed];
+    v_gemini     -> gemini   [label="analyze\n5 frames",                 color="#2E7D32", penwidth=2];
+    consolid     -> gemini   [label="semantic\ncorrelation",             color="#2E7D32", penwidth=2];
+    a_anonymize  -> eaas     [label="anonymize",                         color="#2E7D32", style=dashed];
+    encrypt      -> eaas     [label="encrypt",                           color="#2E7D32", style=dashed];
+
+    /* ── Pipeline → Local AI ── */
+    v_yolo -> yolo [label="detect", color="#F57F17", penwidth=2];
+    v_clip -> clip [label="embed",  color="#F57F17", penwidth=2];
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYER 6 – HARMONY v2 PROMPTS (detail)
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_harmony {
+        label="Harmony v2 – 10 Analysis Prompts";
+        style=filled; fillcolor="#E8EAF6"; color="#283593";
+        fontsize=10; fontcolor="#283593";
+
+        p00 [label="P00\nSpeaker Roles",        shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p02 [label="P02\nProduct Detector\n+RAG productos", shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p03 [label="P03\nNeed Resolution",       shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p04 [label="P04\nInteraction Type",      shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p05 [label="P05\nNo-Purchase Reason\n+RAG insatisfaccion", shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p06 [label="P06\nCross-Selling\n+RAG productos", shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p07 [label="P07\nComplaint Detector\n+RAG insatisfaccion", shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p08 [label="P08\nSentiment Analysis\n(depends P00)", shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p09 [label="P09\nPromotion Detector\n+RAG promociones", shape=note, fillcolor="#C5CAE9", color="#283593"];
+        p10 [label="P10\nProtocol Compliance\n(depends P06+P09)", shape=note, fillcolor="#C5CAE9", color="#283593"];
+
+        p00 -> p08 [style=dashed, color="#5C6BC0", label="dep"];
+        p06 -> p10 [style=dashed, color="#5C6BC0", label="dep"];
+        p09 -> p10 [style=dashed, color="#5C6BC0", label="dep"];
+    }
+
+    a_analyze -> p00 [lhead=cluster_harmony, color="#283593", penwidth=1.5, label="sequential\nexecution"];
+
+    /* ═══════════════════════════════════════════════════════════════
+       LAYER 7 – 3-LAYER PRODUCT IDENTIFICATION
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_3layer {
+        label="3-Layer Product Identification";
+        style=filled; fillcolor="#FBE9E7"; color="#BF360C";
+        fontsize=10; fontcolor="#BF360C";
+
+        l1 [label="Layer 1: YOLO\nFast object detection\n\"bottle\" (generic)\nconf > 0.25",
+            shape=box, fillcolor="#FFCCBC", color="#BF360C"];
+        l2 [label="Layer 2: CLIP + Milvus\nEmbedding → vector search\n\"Sikura Gel 120ml\" (SKU)\ncosine similarity",
+            shape=box, fillcolor="#FFAB91", color="#BF360C"];
+        l3 [label="Layer 3: Gemini Vision\nMultimodal LLM\n\"Coca-Cola Zero Azúcar\"\ncontextual understanding",
+            shape=box, fillcolor="#FF8A65", color="#BF360C", fontcolor="white"];
+
+        l1 -> l2 [label="crops +\nbboxes", color="#BF360C"];
+        l2 -> l3 [label="unmatched\n+ context", color="#BF360C"];
+    }
+
+    /* ═══════════════════════════════════════════════════════════════
+       LEGEND
+       ═══════════════════════════════════════════════════════════════ */
+    subgraph cluster_legend {
+        label="Legend";
+        style=filled; fillcolor="#FAFAFA"; color="#BDBDBD";
+        fontsize=10; fontcolor="#616161";
+
+        leg_solid    [label="Solid line = active data flow",
+                      shape=plaintext, fillcolor="#FAFAFA"];
+        leg_dashed   [label="Dashed line = optional / fallback",
+                      shape=plaintext, fillcolor="#FAFAFA"];
+        leg_thick    [label="Thick line = critical path",
+                      shape=plaintext, fillcolor="#FAFAFA"];
+        leg_diamond  [label="Diamond = conditional router",
+                      shape=plaintext, fillcolor="#FAFAFA"];
+        leg_cylinder [label="Cylinder = database / storage",
+                      shape=plaintext, fillcolor="#FAFAFA"];
+        leg_oct      [label="Double octagon = external API",
+                      shape=plaintext, fillcolor="#FAFAFA"];
+
+        leg_solid -> leg_dashed -> leg_thick -> leg_diamond -> leg_cylinder -> leg_oct [style=invis];
+    }
+}

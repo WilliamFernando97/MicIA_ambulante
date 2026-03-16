@@ -1,0 +1,32 @@
+# Docker Compose para Pipeline Service
+# Servicio completamente autónomo con copias locales de graph/ y config/
+
+version: '3.8'
+
+services:
+  pipeline-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pipeline-service-farmamia
+    ports:
+      - "8001:8001"
+    environment:
+      - SERVICE_NAME=pipeline-service-farmamia
+      - DEBUG=true
+      - API_HOST=0.0.0.0
+      - API_PORT=8001
+      - MONGO_URI=mongodb://development:development@ear-farmamia-mongodb.ear-farmamia:27017/development?authSource=admin
+      - MONGO_DB=development
+      - MAX_CONCURRENT_JOBS=2
+    volumes:
+      # Montar carpetas de datos para acceso a audios y resultados
+      - /home/rapids/notebooks/Audios:/home/rapids/notebooks/Audios
+      - /home/rapids/notebooks/Results:/home/rapids/notebooks/Results
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/pipeline/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s

@@ -1,0 +1,404 @@
+# ============================================================================
+# Configuración de Productos de Farmacia para Milvus
+# ============================================================================
+#
+# Este archivo contiene la configuración de productos para cargar en la
+# base de datos vectorial Milvus.
+#
+# Categorías principales:
+# - Medicamentos (con y sin receta)
+# - Cuidado Personal
+# - Vitaminas y Suplementos
+# - Bebés y Niños
+# - Primeros Auxilios
+# - Cosméticos
+# - Equipos Médicos
+#
+# Uso:
+#   python scripts/load_sample_skus.py --from-yaml config/productos_farmacia.yaml
+#
+# ============================================================================
+
+# Configuración de la colección
+collection:
+  name: productos_farmacia
+  description: "Productos de farmacia con embeddings CLIP para búsqueda visual"
+  embedding_dim: 512
+  similarity_threshold: 0.7
+
+# Categorías y sus propiedades
+categorias:
+  - nombre: Medicamentos
+    descripcion: "Medicamentos de venta libre y con receta"
+    subcategorias:
+      - Analgésicos
+      - Antiinflamatorios
+      - Antibióticos
+      - Antihistamínicos
+      - Gastrointestinales
+      - Cardiovasculares
+      - Dermatológicos
+      - Respiratorios
+      
+  - nombre: Cuidado Personal
+    descripcion: "Productos de higiene y cuidado personal"
+    subcategorias:
+      - Higiene Bucal
+      - Jabones
+      - Cuidado Capilar
+      - Desodorantes
+      - Afeitado
+      - Higiene Íntima
+      
+  - nombre: Vitaminas
+    descripcion: "Vitaminas y suplementos nutricionales"
+    subcategorias:
+      - Vitaminas
+      - Minerales
+      - Suplementos
+      - Proteínas
+      
+  - nombre: Bebés
+    descripcion: "Productos para bebés y niños"
+    subcategorias:
+      - Pañales
+      - Fórmulas
+      - Toallitas
+      - Alimentación
+      - Cuidado
+      
+  - nombre: Primeros Auxilios
+    descripcion: "Productos para primeros auxilios"
+    subcategorias:
+      - Antisépticos
+      - Vendajes
+      - Algodón
+      - Instrumentos
+      - Termómetros
+      
+  - nombre: Cosméticos
+    descripcion: "Productos cosméticos y de belleza"
+    subcategorias:
+      - Protección Solar
+      - Cremas
+      - Maquillaje
+      - Tratamientos
+
+# Productos de ejemplo para carga inicial
+productos:
+  # ============================================================================
+  # MEDICAMENTOS
+  # ============================================================================
+  - sku: "MED-001"
+    nombre: "Paracetamol 500mg - Caja 20 tabletas"
+    categoria: "Medicamentos"
+    subcategoria: "Analgésicos"
+    marca: "Genfar"
+    precio: 3.50
+    descripcion: "Analgésico y antipirético para alivio del dolor y fiebre. Uso adultos y niños mayores de 12 años."
+    keywords: ["paracetamol", "acetaminofen", "dolor", "fiebre", "analgesico"]
+    
+  - sku: "MED-002"
+    nombre: "Ibuprofeno 400mg - Caja 10 tabletas"
+    categoria: "Medicamentos"
+    subcategoria: "Antiinflamatorios"
+    marca: "MK"
+    precio: 4.25
+    descripcion: "Antiinflamatorio no esteroideo para dolor, inflamación y fiebre."
+    keywords: ["ibuprofeno", "antiinflamatorio", "dolor", "inflamacion"]
+    
+  - sku: "MED-003"
+    nombre: "Omeprazol 20mg - Caja 14 cápsulas"
+    categoria: "Medicamentos"
+    subcategoria: "Gastrointestinales"
+    marca: "Genfar"
+    precio: 5.80
+    descripcion: "Inhibidor de bomba de protones para acidez gástrica y reflujo."
+    keywords: ["omeprazol", "acidez", "reflujo", "gastritis"]
+    
+  - sku: "MED-004"
+    nombre: "Loratadina 10mg - Caja 10 tabletas"
+    categoria: "Medicamentos"
+    subcategoria: "Antihistamínicos"
+    marca: "Bayer"
+    precio: 6.50
+    descripcion: "Antihistamínico de segunda generación para alergias."
+    keywords: ["loratadina", "alergia", "antihistaminico", "rinitis"]
+    
+  - sku: "MED-005"
+    nombre: "Amoxicilina 500mg - Caja 21 cápsulas"
+    categoria: "Medicamentos"
+    subcategoria: "Antibióticos"
+    marca: "Genfar"
+    precio: 8.90
+    descripcion: "Antibiótico de amplio espectro. Requiere receta médica."
+    keywords: ["amoxicilina", "antibiotico", "infeccion"]
+    requiere_receta: true
+    
+  - sku: "MED-006"
+    nombre: "Diclofenaco Gel 1% - Tubo 30g"
+    categoria: "Medicamentos"
+    subcategoria: "Antiinflamatorios"
+    marca: "Voltaren"
+    precio: 9.50
+    descripcion: "Gel antiinflamatorio tópico para dolor muscular y articular."
+    keywords: ["diclofenaco", "gel", "dolor muscular", "artritis"]
+    
+  - sku: "MED-007"
+    nombre: "Metformina 850mg - Caja 30 tabletas"
+    categoria: "Medicamentos"
+    subcategoria: "Cardiovasculares"
+    marca: "MK"
+    precio: 7.20
+    descripcion: "Antidiabético oral para diabetes tipo 2. Requiere receta."
+    keywords: ["metformina", "diabetes", "glucosa"]
+    requiere_receta: true
+
+  # ============================================================================
+  # CUIDADO PERSONAL
+  # ============================================================================
+  - sku: "CP-001"
+    nombre: "Crema Dental Colgate Triple Acción 75ml"
+    categoria: "Cuidado Personal"
+    subcategoria: "Higiene Bucal"
+    marca: "Colgate"
+    precio: 2.80
+    descripcion: "Pasta dental con triple acción anticaries, blanqueadora y aliento fresco."
+    keywords: ["pasta dental", "colgate", "dientes", "higiene bucal"]
+    
+  - sku: "CP-002"
+    nombre: "Jabón Dove Original 90g"
+    categoria: "Cuidado Personal"
+    subcategoria: "Jabones"
+    marca: "Dove"
+    precio: 1.95
+    descripcion: "Jabón hidratante con 1/4 de crema humectante."
+    keywords: ["jabon", "dove", "hidratante", "piel"]
+    
+  - sku: "CP-003"
+    nombre: "Shampoo Head & Shoulders 375ml"
+    categoria: "Cuidado Personal"
+    subcategoria: "Cuidado Capilar"
+    marca: "Head & Shoulders"
+    precio: 7.50
+    descripcion: "Shampoo anticaspa para cuero cabelludo saludable."
+    keywords: ["shampoo", "anticaspa", "cabello"]
+    
+  - sku: "CP-004"
+    nombre: "Desodorante Rexona Men 150ml"
+    categoria: "Cuidado Personal"
+    subcategoria: "Desodorantes"
+    marca: "Rexona"
+    precio: 4.80
+    descripcion: "Desodorante aerosol con protección 48 horas."
+    keywords: ["desodorante", "rexona", "antitranspirante"]
+    
+  - sku: "CP-005"
+    nombre: "Cepillo Dental Oral-B Pro-Salud"
+    categoria: "Cuidado Personal"
+    subcategoria: "Higiene Bucal"
+    marca: "Oral-B"
+    precio: 3.20
+    descripcion: "Cepillo dental con cerdas suaves y limpiador de lengua."
+    keywords: ["cepillo dental", "oral-b", "dientes"]
+    
+  - sku: "CP-006"
+    nombre: "Enjuague Bucal Listerine 500ml"
+    categoria: "Cuidado Personal"
+    subcategoria: "Higiene Bucal"
+    marca: "Listerine"
+    precio: 6.90
+    descripcion: "Enjuague bucal antiséptico que elimina 99.9% de gérmenes."
+    keywords: ["enjuague bucal", "listerine", "antiseptico"]
+
+  # ============================================================================
+  # VITAMINAS Y SUPLEMENTOS
+  # ============================================================================
+  - sku: "VIT-001"
+    nombre: "Vitamina C 1000mg - Frasco 30 tabletas"
+    categoria: "Vitaminas"
+    subcategoria: "Vitaminas"
+    marca: "Centrum"
+    precio: 12.90
+    descripcion: "Suplemento de vitamina C para fortalecer el sistema inmune."
+    keywords: ["vitamina c", "inmune", "antioxidante"]
+    
+  - sku: "VIT-002"
+    nombre: "Complejo B - Frasco 60 cápsulas"
+    categoria: "Vitaminas"
+    subcategoria: "Vitaminas"
+    marca: "Nature Made"
+    precio: 15.50
+    descripcion: "Complejo vitamínico B para energía y sistema nervioso."
+    keywords: ["complejo b", "vitaminas", "energia"]
+    
+  - sku: "VIT-003"
+    nombre: "Omega 3 Fish Oil - Frasco 90 cápsulas"
+    categoria: "Vitaminas"
+    subcategoria: "Suplementos"
+    marca: "Nature Made"
+    precio: 18.90
+    descripcion: "Aceite de pescado omega 3 para salud cardiovascular."
+    keywords: ["omega 3", "aceite pescado", "corazon"]
+    
+  - sku: "VIT-004"
+    nombre: "Vitamina D3 2000 UI - Frasco 60 cápsulas"
+    categoria: "Vitaminas"
+    subcategoria: "Vitaminas"
+    marca: "Centrum"
+    precio: 14.50
+    descripcion: "Vitamina D3 para huesos fuertes y sistema inmune."
+    keywords: ["vitamina d", "huesos", "calcio"]
+    
+  - sku: "VIT-005"
+    nombre: "Zinc 50mg - Frasco 100 tabletas"
+    categoria: "Vitaminas"
+    subcategoria: "Minerales"
+    marca: "Nature Made"
+    precio: 11.90
+    descripcion: "Suplemento de zinc para inmunidad y piel saludable."
+    keywords: ["zinc", "inmunidad", "piel"]
+
+  # ============================================================================
+  # BEBÉS Y NIÑOS
+  # ============================================================================
+  - sku: "BB-001"
+    nombre: "Pañales Huggies Talla M - Paquete 40 unidades"
+    categoria: "Bebés"
+    subcategoria: "Pañales"
+    marca: "Huggies"
+    precio: 14.50
+    descripcion: "Pañales desechables para bebés de 6-11 kg."
+    keywords: ["pañales", "huggies", "bebe"]
+    
+  - sku: "BB-002"
+    nombre: "Leche Similac 1 - Lata 400g"
+    categoria: "Bebés"
+    subcategoria: "Fórmulas"
+    marca: "Similac"
+    precio: 16.80
+    descripcion: "Fórmula infantil para bebés de 0-6 meses."
+    keywords: ["leche", "formula", "bebe", "similac"]
+    
+  - sku: "BB-003"
+    nombre: "Toallitas Húmedas Huggies - Paquete 80 unidades"
+    categoria: "Bebés"
+    subcategoria: "Toallitas"
+    marca: "Huggies"
+    precio: 4.20
+    descripcion: "Toallitas húmedas suaves para bebés."
+    keywords: ["toallitas", "huggies", "bebe", "limpieza"]
+    
+  - sku: "BB-004"
+    nombre: "Talco Johnson's Baby 200g"
+    categoria: "Bebés"
+    subcategoria: "Cuidado"
+    marca: "Johnson's"
+    precio: 5.50
+    descripcion: "Talco suave para bebés, previene rozaduras."
+    keywords: ["talco", "bebe", "johnsons"]
+    
+  - sku: "BB-005"
+    nombre: "Pañales Pampers Talla G - Paquete 36 unidades"
+    categoria: "Bebés"
+    subcategoria: "Pañales"
+    marca: "Pampers"
+    precio: 15.90
+    descripcion: "Pañales premium con tecnología dry-lock."
+    keywords: ["pañales", "pampers", "bebe"]
+
+  # ============================================================================
+  # PRIMEROS AUXILIOS
+  # ============================================================================
+  - sku: "PA-001"
+    nombre: "Alcohol Antiséptico 70% - Frasco 250ml"
+    categoria: "Primeros Auxilios"
+    subcategoria: "Antisépticos"
+    marca: "JGB"
+    precio: 2.50
+    descripcion: "Alcohol para desinfección de heridas y superficies."
+    keywords: ["alcohol", "antiseptico", "desinfeccion"]
+    
+  - sku: "PA-002"
+    nombre: "Curitas Adhesivas - Caja 100 unidades"
+    categoria: "Primeros Auxilios"
+    subcategoria: "Vendajes"
+    marca: "Curaplast"
+    precio: 3.80
+    descripcion: "Banditas adhesivas surtidas para pequeñas heridas."
+    keywords: ["curitas", "banditas", "heridas"]
+    
+  - sku: "PA-003"
+    nombre: "Algodón - Paquete 100g"
+    categoria: "Primeros Auxilios"
+    subcategoria: "Algodón"
+    marca: "JGB"
+    precio: 1.90
+    descripcion: "Algodón absorbente para uso médico."
+    keywords: ["algodon", "primeros auxilios"]
+    
+  - sku: "PA-004"
+    nombre: "Termómetro Digital"
+    categoria: "Primeros Auxilios"
+    subcategoria: "Instrumentos"
+    marca: "Omron"
+    precio: 8.50
+    descripcion: "Termómetro digital de medición rápida y precisa."
+    keywords: ["termometro", "fiebre", "temperatura"]
+    
+  - sku: "PA-005"
+    nombre: "Agua Oxigenada 120ml"
+    categoria: "Primeros Auxilios"
+    subcategoria: "Antisépticos"
+    marca: "JGB"
+    precio: 1.80
+    descripcion: "Peróxido de hidrógeno para limpieza de heridas."
+    keywords: ["agua oxigenada", "peroxido", "heridas"]
+    
+  - sku: "PA-006"
+    nombre: "Venda Elástica 3 pulgadas"
+    categoria: "Primeros Auxilios"
+    subcategoria: "Vendajes"
+    marca: "3M"
+    precio: 2.90
+    descripcion: "Venda elástica para inmovilización y compresión."
+    keywords: ["venda", "elastica", "vendaje"]
+
+  # ============================================================================
+  # COSMÉTICOS
+  # ============================================================================
+  - sku: "COS-001"
+    nombre: "Protector Solar SPF 50 - Frasco 120ml"
+    categoria: "Cosméticos"
+    subcategoria: "Protección Solar"
+    marca: "Eucerin"
+    precio: 22.90
+    descripcion: "Protector solar de alto factor para rostro y cuerpo."
+    keywords: ["protector solar", "spf", "sol", "piel"]
+    
+  - sku: "COS-002"
+    nombre: "Crema Hidratante Nivea 200ml"
+    categoria: "Cosméticos"
+    subcategoria: "Cremas"
+    marca: "Nivea"
+    precio: 9.50
+    descripcion: "Crema hidratante corporal de uso diario."
+    keywords: ["crema", "hidratante", "nivea", "piel"]
+    
+  - sku: "COS-003"
+    nombre: "Labial Protector SPF 15"
+    categoria: "Cosméticos"
+    subcategoria: "Protección Solar"
+    marca: "Chapstick"
+    precio: 3.50
+    descripcion: "Bálsamo labial con protección solar."
+    keywords: ["labial", "protector", "labios"]
+    
+  - sku: "COS-004"
+    nombre: "Crema Antiarrugas Olay 50ml"
+    categoria: "Cosméticos"
+    subcategoria: "Tratamientos"
+    marca: "Olay"
+    precio: 28.90
+    descripcion: "Crema antiedad para reducir líneas de expresión."
+    keywords: ["antiarrugas", "antiedad", "rostro", "olay"]

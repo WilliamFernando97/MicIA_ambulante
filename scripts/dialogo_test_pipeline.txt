@@ -1,0 +1,135 @@
+============================================================
+SCRIPT DE PRUEBA E2E - PIPELINE MicIA
+============================================================
+Instrucciones de AUDIO:
+  - Grabar con 2 personas (o 1 cambiando tono).
+  - El ASESOR habla con tono profesional.
+  - El CLIENTE habla con tono coloquial.
+
+Instrucciones de VIDEO (qué debe ver la cámara):
+  - El celular debe estar apuntando al mostrador/estante.
+  - Colocar productos REALES o cajas visibles frente a cámara.
+  - Las marcas/etiquetas deben ser legibles cuando sea posible.
+  - Los marcadores [CÁMARA] indican qué debe verse en pantalla.
+
+Duración estimada: 1.5 - 2 minutos.
+============================================================
+
+[CÁMARA: Mostrador de farmacia visible. Asesor detrás del
+ mostrador. Cliente se acerca de frente.]
+
+ASESOR: Hola, buenas tardes, bienvenido a Farmacia Mía. 
+        Mi nombre es Carlos, ¿en qué le puedo ayudar el día
+        de hoy?
+
+CLIENTE: Buenas tardes. Mire, necesito un Sikura porque tengo 
+         un dolor muscular en la espalda que no me deja ni
+         dormir.
+
+[CÁMARA: El asesor toma una caja de Sikura del estante y la
+ coloca sobre el mostrador. La etiqueta debe ser visible.]
+
+ASESOR: Claro, el Sikura es muy bueno para dolores musculares. 
+        Tenemos el Sikura en gel y en parches. ¿Cuál prefiere?
+
+CLIENTE: Deme el gel mejor. Y también necesito un Finalin Forte 
+         para el dolor de cabeza, que últimamente me da seguido.
+
+[CÁMARA: El asesor coloca una caja de Finalin Forte junto al
+ Sikura. Ambos productos visibles sobre el mostrador.]
+
+ASESOR: Perfecto, el Finalin Forte se lo tengo. Le comento que 
+        esta semana tenemos una promoción especial: en la compra 
+        de dos productos de cuidado personal, el segundo tiene 
+        el veinte por ciento de descuento con la tarjeta Mía.
+
+CLIENTE: Ah qué bien, no sabía. Oiga, y también necesito el 
+         Iltux, que es para la presión. Mi doctor me lo recetó 
+         la semana pasada.
+
+[CÁMARA: El asesor busca en el estante y vuelve con las manos
+ vacías. Se ve el estante con un espacio vacío donde iría el
+ Iltux.]
+
+ASESOR: Déjeme verificar... Lamentablemente el Iltux no lo 
+        tenemos disponible en este momento. Está agotado desde 
+        hace unos días.
+
+CLIENTE: ¿Cómo que no hay? Es que lo necesito urgente, mi 
+         doctor me dijo que no puedo dejar de tomarlo. Es la 
+         segunda farmacia que visito y nadie lo tiene. La verdad 
+         es bastante frustrante.
+
+ASESOR: Entiendo su preocupación, tiene toda la razón. Le puedo 
+        ofrecer consultar con el químico farmacéutico si hay 
+        alguna alternativa equivalente mientras llega el Iltux. 
+        También puedo apartarle uno apenas nos llegue el pedido, 
+        que debería ser el jueves.
+
+[CÁMARA: El cliente sostiene una Coca Cola Zero en la mano.
+ La etiqueta debe ser visible. La pone sobre el mostrador
+ junto a los otros productos.]
+
+CLIENTE: Bueno, está bien, apárteme uno por favor. Y también me 
+         da esto de aquí.
+
+[CÁMARA: Mostrador con 3 productos visibles: Sikura, Finalin
+ Forte, y Coca Cola Zero. Las etiquetas deben verse.]
+
+ASESOR: Por supuesto. Oiga, le quiero recomendar algo: como 
+        usted tiene dolores frecuentes y está con medicación 
+        para la presión, le vendría muy bien tomar Vitamina C. 
+        Ayuda mucho a fortalecer las defensas y complementa 
+        cualquier tratamiento. Tenemos unas tabletas masticables 
+        que están a muy buen precio.
+
+[CÁMARA: El asesor muestra un frasco de Vitamina C frente a
+ la cámara. La etiqueta "Vitamina C 500mg" debe ser legible.]
+
+CLIENTE: ¿Sí? ¿Y cuánto cuesta la Vitamina C?
+
+ASESOR: Las tabletas masticables de Vitamina C de quinientos 
+        miligramos están a tres dólares con cincuenta. Es un 
+        frasco de treinta tabletas, le dura todo el mes.
+
+CLIENTE: Ya, démela también entonces. ¿Cuánto sería todo?
+
+[CÁMARA: Mostrador con 4 productos: Sikura, Finalin Forte,
+ Coca Cola Zero y Vitamina C. Todos con etiquetas visibles.
+ Este es el frame clave para el análisis de video.]
+
+ASESOR: Déjeme sumar: el Sikura en gel, el Finalin Forte, la 
+        Vitamina C y su producto adicional. Le queda en quince 
+        dólares con ochenta. ¿Desea algo más?
+
+CLIENTE: No, eso sería todo, muchas gracias.
+
+ASESOR: Perfecto. Recuerde que el Iltux se lo aparto para el 
+        jueves. Si tiene alguna duda sobre la medicación, no 
+        dude en consultarnos. Que tenga una excelente tarde y 
+        que se mejore pronto.
+
+CLIENTE: Gracias, igualmente. Hasta luego.
+
+[CÁMARA: El cliente se lleva una bolsa con los productos.
+ El mostrador queda vacío.]
+
+ASESOR: Hasta luego, que le vaya bien.
+
+============================================================
+ELEMENTOS PARA VALIDAR EN EL ANÁLISIS:
+============================================================
+[Prompt 00] Speaker Roles: ASESOR=Carlos, CLIENTE
+[Prompt 02] Productos: Sikura (gel), Finalin Forte, Vitamina C
+             + producto no nombrado (Coca Cola Zero)
+[Prompt 03] Necesidad: Parcialmente resuelta (falta Iltux)
+[Prompt 04] Tipo: Venta efectiva (se compraron productos)
+[Prompt 05] No compra: Aplica para Iltux (agotado/sin stock)
+[Prompt 06] Cross-selling: SI - Vitamina C recomendada
+[Prompt 07] Quejas: SI - frustración por falta de Iltux
+[Prompt 08] Sentimiento: Cliente inicia positivo, se frustra,
+            termina positivo. Asesor siempre positivo.
+[Prompt 09] Promociones: SI - 20% descuento tarjeta Mía
+[Prompt 10] Protocolo: Saludo con nombre, exploración de
+            necesidad, alternativas, cross-selling, despedida
+============================================================

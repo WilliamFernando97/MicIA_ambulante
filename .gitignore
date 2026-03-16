@@ -1,0 +1,50 @@
+.env
+.env.*
+!.env.example
+!.env.example.*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build outputs
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Android / React Native
+.gradle/
+local.properties
+*.keystore
+*.jks
+*.aab
+*.apk
+*.ap_
+*.hprof
+*.jsbundle
+mobile-app/android/app/src/main/assets/index.android.bundle
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs / temp
+logs/
+tmp/
+*.log
+backups/

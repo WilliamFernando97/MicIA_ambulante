@@ -1,0 +1,54 @@
+# ============================================================================
+# VLLM Processor Service - Python Dependencies
+# ============================================================================
+
+# Deep Learning & Transformers
+torch==2.1.2
+transformers==4.36.2
+accelerate==0.25.0
+sentencepiece==0.1.99
+protobuf==4.25.1
+
+# Computer Vision
+opencv-python==4.8.1.78
+Pillow==10.1.0
+
+# Celery & Task Queue
+celery==5.3.4
+redis==5.0.1
+
+# Database
+psycopg2-binary==2.9.9
+
+# S3/MinIO Storage
+boto3==1.34.10
+botocore==1.34.10
+
+# Video Processing
+ffmpeg-python==0.2.0
+
+# Configuration & Environment
+pydantic==2.5.0
+pydantic-settings==2.1.0
+python-dotenv==1.0.0
+
+# Logging
+python-json-logger==2.0.7
+
+# HTTP client
+httpx==0.25.2
+
+# Testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-cov==4.1.0
+pytest-mock==3.12.0
+
+# Code quality
+black==23.12.0
+flake8==6.1.0
+mypy==1.7.1
+
+# CUDA utilities (optional, for GPU monitoring)
+nvidia-ml-py==12.535.133
+

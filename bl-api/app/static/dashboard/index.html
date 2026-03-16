@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Micia Ambulante | Plataforma Analitica</title>
+    <link rel="stylesheet" href="/dashboard/static/styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="brand-group">
+                <div class="brand-mark">MA</div>
+                <div>
+                    <div class="brand-title">Micia <span>Ambulante</span></div>
+                    <div class="brand-subtitle">Panel analitico multimodal para sesiones, productos y escenarios operativos</div>
+                </div>
+            </div>
+
+            <div class="topbar-actions">
+                <div class="search-box">
+                    <input type="text" id="sessionSearch" placeholder="Buscar session ID..." />
+                    <button id="searchSessionButton" type="button">Buscar</button>
+                </div>
+                <div class="control-row">
+                    <select id="periodFilter">
+                        <option value="7">7 dias</option>
+                        <option value="30" selected>30 dias</option>
+                        <option value="90">90 dias</option>
+                    </select>
+                    <select id="statusFilter">
+                        <option value="">Todos los estados</option>
+                        <option value="completed">Completadas</option>
+                        <option value="processing">En proceso</option>
+                        <option value="uploading">Cargando</option>
+                        <option value="pending">Pendientes</option>
+                        <option value="failed">Fallidas</option>
+                    </select>
+                    <button id="refreshAllButton" type="button">Actualizar</button>
+                </div>
+                <div class="topbar-meta">
+                    <span class="meta-label">Actualizado</span>
+                    <strong id="generatedAtLabel">Cargando...</strong>
+                </div>
+            </div>
+        </header>
+
+        <main class="workspace">
+            <section class="analytics-pane">
+                <div class="pane-toolbar">
+                    <div class="view-tabs">
+                        <button class="view-tab active" data-section="overview" type="button">Vista general</button>
+                        <button class="view-tab" data-section="session-focus" type="button">Sesion activa</button>
+                    </div>
+                    <div class="session-controls">
+                        <span class="soft-pill">Activa: <strong id="selectedSessionBadge">Pendiente</strong></span>
+                        <select id="sessionSelect"></select>
+                        <button id="loadSelectedSessionButton" type="button">Abrir sesion</button>
+                    </div>
+                </div>
+
+                <section id="overview" class="section active">
+                    <div id="overviewKpis" class="kpi-grid"></div>
+
+                    <div class="hero-grid">
+                        <div class="panel-card chart-card chart-wide">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Evolucion del analisis</h3>
+                                    <small>Interacciones, correlaciones y alertas por periodo</small>
+                                </div>
+                            </div>
+                            <div class="chart-wrap"><canvas id="salesChart"></canvas></div>
+                        </div>
+
+                        <div class="panel-card chart-card">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Distribucion de escenarios</h3>
+                                    <small>Categorias operativas mas frecuentes</small>
+                                </div>
+                            </div>
+                            <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+                        </div>
+                    </div>
+
+                    <div class="insight-grid">
+                        <div class="panel-card chart-card">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Cobertura y confianza</h3>
+                                    <small>Lectura de calidad por bloque analitico</small>
+                                </div>
+                            </div>
+                            <div class="chart-wrap"><canvas id="trafficChart"></canvas></div>
+                        </div>
+
+                        <div class="panel-card">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Top productos</h3>
+                                    <small>Congruentes con las sesiones visibles</small>
+                                </div>
+                            </div>
+                            <div id="topProductsList" class="top-products-list"></div>
+                        </div>
+
+                        <div class="panel-card">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Alertas activas</h3>
+                                    <small>Lectura operativa del entorno</small>
+                                </div>
+                            </div>
+                            <div id="alertsList" class="alerts-list"></div>
+                        </div>
+                    </div>
+
+                    <div class="overview-bottom">
+                        <div class="panel-card">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Categorias y escenarios</h3>
+                                    <small>Basado en el dashboard de eventos de referencia</small>
+                                </div>
+                            </div>
+                            <div class="scenario-layout">
+                                <div id="scenarioGrid" class="scenario-grid"></div>
+                                <div id="scenarioDetail" class="scenario-detail"></div>
+                            </div>
+                        </div>
+
+                        <div class="overview-stack">
+                            <div class="panel-card compact-card">
+                                <div class="card-title-row">
+                                    <h3>Sesiones disponibles</h3>
+                                    <small id="sessionInventoryCopy">Cargando inventario...</small>
+                                </div>
+                                <div id="sessionsInventory" class="session-list"></div>
+                            </div>
+
+                            <div class="panel-card compact-card">
+                                <div class="card-title-row">
+                                    <h3>Resumen de sesion</h3>
+                                    <small id="chatContextPill">Sin contexto</small>
+                                </div>
+                                <div id="sessionNarrative" class="narrative-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="session-focus" class="section">
+                    <div class="session-summary-hero">
+                        <div>
+                            <div class="section-kicker">Sesion seleccionada</div>
+                            <h2 id="sessionHeroTitle">Sin sesion seleccionada</h2>
+                            <p id="sessionHeroCopy">Selecciona una sesion para visualizar timeline, correlaciones, productos y escenarios vinculados.</p>
+                        </div>
+                        <div class="session-badges">
+                            <span class="status-pill" id="sessionStatusPill">Sin estado</span>
+                            <span class="soft-pill" id="sessionLocationBadge">Ubicacion pendiente</span>
+                            <span class="soft-pill" id="sessionCreatedBadge">Fecha pendiente</span>
+                        </div>
+                    </div>
+
+                    <div class="mini-stats-grid">
+                        <div class="mini-card"><span class="mini-label">Segmentos</span><strong id="sessionMetricSegments">-</strong></div>
+                        <div class="mini-card"><span class="mini-label">Correlaciones</span><strong id="sessionMetricCorrelations">-</strong></div>
+                        <div class="mini-card"><span class="mini-label">Productos</span><strong id="sessionMetricProducts">-</strong></div>
+                        <div class="mini-card"><span class="mini-label">Cobertura</span><strong id="sessionMetricCoverage">-</strong></div>
+                        <div class="mini-card"><span class="mini-label">Escenarios</span><strong id="sessionMetricStage">-</strong></div>
+                    </div>
+
+                    <div class="session-grid">
+                        <div class="panel-card panel-fill">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Timeline unificado</h3>
+                                    <small id="timelineMeta">Sin cargar</small>
+                                </div>
+                            </div>
+                            <div id="timelineContainer" class="timeline-container">
+                                <p class="placeholder-text">Selecciona una sesion para ver su timeline.</p>
+                            </div>
+                        </div>
+
+                        <div class="session-side">
+                            <div class="panel-card">
+                                <div class="card-title-row">
+                                    <div>
+                                        <h3>Correlaciones</h3>
+                                        <small id="correlationMeta">Sin cargar</small>
+                                    </div>
+                                </div>
+                                <div id="correlationsList" class="correlations-list"></div>
+                            </div>
+
+                            <div class="panel-card">
+                                <div class="card-title-row">
+                                    <div>
+                                        <h3>Productos</h3>
+                                        <small id="productsMeta">Sin cargar</small>
+                                    </div>
+                                </div>
+                                <div id="productsList" class="products-grid"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="session-bottom">
+                        <div class="panel-card">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Detalle de interaccion</h3>
+                                    <small>Selecciona un segmento para ampliar</small>
+                                </div>
+                            </div>
+                            <div id="segmentDetail" class="detail-panel">
+                                <p class="placeholder-text">Haz clic sobre un segmento del timeline para ver su detalle.</p>
+                            </div>
+                        </div>
+
+                        <div class="panel-card">
+                            <div class="card-title-row">
+                                <div>
+                                    <h3>Escenarios relacionados</h3>
+                                    <small>Hallazgos y categorias sugeridas</small>
+                                </div>
+                            </div>
+                            <div id="evidencePanel" class="evidence-panel"></div>
+                        </div>
+                    </div>
+                </section>
+            </section>
+
+            <aside class="chat-pane">
+                <div class="chat-header">
+                    <div>
+                        <div class="section-kicker">Asistente conversacional</div>
+                        <h2>Oreja Ambulante Chat</h2>
+                    </div>
+                    <small id="chatStatus">Listo para responder</small>
+                </div>
+
+                <div id="chatMessages" class="chat-messages"></div>
+
+                <div class="chat-suggestions">
+                    <div class="suggestions-label">Preguntas sugeridas</div>
+                    <div id="suggestedQuestions" class="question-list"></div>
+                </div>
+
+                <div class="chat-input-shell">
+                    <div class="chat-input">
+                        <input type="text" id="chatInput" placeholder="Pregunta sobre la sesion, los productos o las correlaciones..." />
+                        <button id="sendChatButton" type="button">Preguntar</button>
+                    </div>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <script src="/dashboard/static/dashboard.js"></script>
+</body>
+</html>

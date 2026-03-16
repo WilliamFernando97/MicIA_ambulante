@@ -1,0 +1,554 @@
+// MicIA Multimodal - Arquitectura Actualizada
+// Cambios según reunión: Sin FFmpeg, YOLO+Vectores, Timestamping, Gemini (no LLaVA)
+digraph MicIA_Multimodal_v2 {
+    // ============================================================
+    // CONFIGURACIÓN GENERAL
+    // ============================================================
+    graph [
+        rankdir=TB
+        splines=ortho
+        nodesep=0.6
+        ranksep=0.8
+        fontname="Arial"
+        fontsize=11
+        compound=true
+        bgcolor="white"
+    ]
+    
+    node [
+        fontname="Arial"
+        fontsize=10
+        style="filled,rounded"
+        shape=box
+    ]
+    
+    edge [
+        fontname="Arial"
+        fontsize=9
+    ]
+
+    // ============================================================
+    // CLUSTER: CLIENTE
+    // ============================================================
+    subgraph cluster_cliente {
+        label="CLIENTE"
+        style="filled,rounded"
+        fillcolor="#E3F2FD"
+        color="#1565C0"
+        fontcolor="#1565C0"
+        fontsize=14
+        
+        subgraph cluster_agencia {
+            label="Agencia / Punto de Venta"
+            style="filled,rounded"
+            fillcolor="#BBDEFB"
+            color="#1976D2"
+            fontcolor="#1976D2"
+            
+            apk [
+                label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                    <TR><TD><B>📱 APK Mobile</B></TD></TR>
+                    <TR><TD>(React Native + Expo)</TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD ALIGN="LEFT">Captura:</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Frames (JPG) cada X seg</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Audio (WAV) continuo</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Timestamp sincronizado</TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD ALIGN="LEFT"><FONT COLOR="#D32F2F">Lógica Nueva:</FONT></TD></TR>
+                    <TR><TD ALIGN="LEFT">• Modo Offline</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Keep-Alive HTTPS</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Retry con backoff</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Regla 90% disco</TD></TR>
+                </TABLE>>
+                fillcolor="#81D4FA"
+                color="#0277BD"
+            ]
+        }
+        
+        usuarios [
+            label="👥 Usuarios\n(Analistas)"
+            fillcolor="#E1F5FE"
+            color="#0288D1"
+        ]
+        
+        dashboard [
+            label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                <TR><TD><B>🖥️ Dashboard</B></TD></TR>
+                <TR><TD>(H3 Web)</TD></TR>
+                <TR><TD>React/Next.js</TD></TR>
+            </TABLE>>
+            fillcolor="#E1F5FE"
+            color="#0288D1"
+        ]
+    }
+
+    // ============================================================
+    // CLUSTER: PROCESOS LLM (ALICE UIO)
+    // ============================================================
+    subgraph cluster_procesos {
+        label="PROCESOS LLM (ALICE UIO)"
+        style="filled,rounded"
+        fillcolor="#FFEBEE"
+        color="#C62828"
+        fontcolor="#C62828"
+        fontsize=14
+        
+        // --------------------------------------------------------
+        // SUBCLUSTER: BL-API
+        // --------------------------------------------------------
+        subgraph cluster_blapi {
+            label="BL-API (FastAPI :8000)"
+            style="filled,rounded"
+            fillcolor="#FFCDD2"
+            color="#D32F2F"
+            fontcolor="#D32F2F"
+            
+            blapi_endpoints [
+                label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                    <TR><TD><B>ENDPOINTS</B></TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD ALIGN="LEFT">POST /api/sessions/upload</TD></TR>
+                    <TR><TD ALIGN="LEFT">GET /api/sessions/{id}/status</TD></TR>
+                    <TR><TD ALIGN="LEFT">GET /api/charts</TD></TR>
+                    <TR><TD ALIGN="LEFT">GET /api/dashboard</TD></TR>
+                    <TR><TD ALIGN="LEFT">POST /api/decrypt</TD></TR>
+                    <TR><TD ALIGN="LEFT">GET /api/transcripciones</TD></TR>
+                    <TR><TD ALIGN="LEFT"><FONT COLOR="#D32F2F">GET /api/chat/query</FONT></TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD>INTERNAL: SMTP</TD></TR>
+                </TABLE>>
+                fillcolor="white"
+                color="#EF5350"
+            ]
+        }
+        
+        // --------------------------------------------------------
+        // SUBCLUSTER: STORAGE
+        // --------------------------------------------------------
+        subgraph cluster_storage {
+            label="STORAGE"
+            style="filled,rounded"
+            fillcolor="#F5F5F5"
+            color="#616161"
+            fontcolor="#616161"
+            
+            sftp [
+                label="📁 SFTP Audios\n(Legacy)"
+                fillcolor="#E0E0E0"
+                color="#757575"
+                style="filled,dashed"
+            ]
+            
+            mongodb [
+                label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                    <TR><TD><B>🍃 MongoDB (27017)</B></TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD ALIGN="LEFT">• conversations</TD></TR>
+                    <TR><TD ALIGN="LEFT">• encrypted_conversation</TD></TR>
+                    <TR><TD ALIGN="LEFT">• analyses</TD></TR>
+                    <TR><TD ALIGN="LEFT">• resultados (sin PII)</TD></TR>
+                    <TR><TD ALIGN="LEFT"><FONT COLOR="#2E7D32">• unified_timeline</FONT></TD></TR>
+                </TABLE>>
+                fillcolor="#C8E6C9"
+                color="#388E3C"
+            ]
+            
+            minio [
+                label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                    <TR><TD><B>📦 MinIO (9000)</B></TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD><FONT COLOR="#D32F2F">Frames (JPG)</FONT></TD></TR>
+                    <TR><TD>+ Audios</TD></TR>
+                </TABLE>>
+                fillcolor="#B2EBF2"
+                color="#00838F"
+            ]
+            
+            redis [
+                label="⚡ Redis (6379)\nQueue + Cache"
+                fillcolor="#FFCDD2"
+                color="#C62828"
+            ]
+            
+            neo4j [
+                label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                    <TR><TD><B>🔵 Neo4j (7687)</B></TD></TR>
+                    <TR><TD><FONT COLOR="#1565C0">NUEVO</FONT></TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Timeline Graph</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Consultas temporales</TD></TR>
+                </TABLE>>
+                fillcolor="#BBDEFB"
+                color="#1565C0"
+            ]
+            
+            milvus [
+                label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                    <TR><TD><B>🔷 Milvus (19530)</B></TD></TR>
+                    <TR><TD><FONT COLOR="#7B1FA2">NUEVO</FONT></TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD ALIGN="LEFT">• SKUs (imágenes)</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Vectores CLIP</TD></TR>
+                    <TR><TD ALIGN="LEFT">• Embeddings texto</TD></TR>
+                </TABLE>>
+                fillcolor="#E1BEE7"
+                color="#7B1FA2"
+            ]
+        }
+        
+        // --------------------------------------------------------
+        // SUBCLUSTER: PIPELINE-SERVICE
+        // --------------------------------------------------------
+        subgraph cluster_pipeline {
+            label="PIPELINE-SERVICE - MicIA (LangGraph)"
+            style="filled,rounded"
+            fillcolor="#FFF3E0"
+            color="#E65100"
+            fontcolor="#E65100"
+            
+            // ---- AUDIO NODES ----
+            subgraph cluster_audio_nodes {
+                label="AUDIO NODES"
+                style="filled,rounded"
+                fillcolor="#C8E6C9"
+                color="#2E7D32"
+                fontcolor="#2E7D32"
+                
+                audio_download [label="📥 Download" fillcolor="#A5D6A7" color="#388E3C"]
+                deepfilternet [label="🔊 DeepFilterNet" fillcolor="#A5D6A7" color="#388E3C" shape=parallelogram]
+                silero_vad [label="🎙️ Silero VAD" fillcolor="#A5D6A7" color="#388E3C"]
+                
+                // Transcription con manejo de estados
+                subgraph cluster_transcription_states {
+                    label=""
+                    style="rounded,dashed"
+                    fillcolor="#E8F5E9"
+                    color="#81C784"
+                    
+                    transcription [label="📝 Transcription" fillcolor="#A5D6A7" color="#388E3C"]
+                    transcription_choice [label="Choice" fillcolor="#C8E6C9" color="#388E3C" shape=diamond fontsize=8]
+                    transcription_wait [label="⏳ Wait\n(polling)" fillcolor="#FFF9C4" color="#F9A825" fontsize=8]
+                    transcription_retry [label="🔄 Retry\n(max 3)" fillcolor="#FFE0B2" color="#EF6C00" fontsize=8]
+                    transcription_fail [label="❌ Fail\n(skip audio)" fillcolor="#FFCDD2" color="#C62828" fontsize=8]
+                }
+                
+                anonymize_node [label="🔒 Anonymize\nNode" fillcolor="#A5D6A7" color="#388E3C"]
+                analysis_node [label="🧠 Analysis\n(Prompts #00-#11)" fillcolor="#A5D6A7" color="#388E3C"]
+                audio_output [label="📤 Output" fillcolor="#A5D6A7" color="#388E3C"]
+            }
+            
+            // ---- VIDEO NODES (ACTUALIZADO) ----
+            subgraph cluster_video_nodes {
+                label="VIDEO NODES (Actualizado)"
+                style="filled,rounded"
+                fillcolor="#FFF9C4"
+                color="#F9A825"
+                fontcolor="#F9A825"
+                
+                video_receive [
+                    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                        <TR><TD><B>📥 Receive Frames</B></TD></TR>
+                        <TR><TD><FONT COLOR="#D32F2F">(Ya no hay FFmpeg)</FONT></TD></TR>
+                    </TABLE>>
+                    fillcolor="#FFF59D"
+                    color="#FBC02D"
+                ]
+                
+                // YOLO con manejo de estados
+                subgraph cluster_yolo_states {
+                    label=""
+                    style="rounded,dashed"
+                    fillcolor="#FFFDE7"
+                    color="#FBC02D"
+                    
+                    yolo_detection [
+                        label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                            <TR><TD><B>🎯 YOLO v8</B></TD></TR>
+                            <TR><TD><FONT COLOR="#7B1FA2">NUEVO</FONT></TD></TR>
+                            <TR><TD>Object Detection</TD></TR>
+                        </TABLE>>
+                        fillcolor="#FFF59D"
+                        color="#FBC02D"
+                    ]
+                    
+                    yolo_choice [label="Choice" fillcolor="#FFF9C4" color="#F9A825" shape=diamond fontsize=8]
+                    yolo_retry [label="🔄 Retry\n(max 3)" fillcolor="#FFE0B2" color="#EF6C00" fontsize=8]
+                    yolo_fail [label="❌ Fail\n(skip frame)" fillcolor="#FFCDD2" color="#C62828" fontsize=8]
+                }
+                
+                clip_embedding [
+                    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                        <TR><TD><B>🔷 CLIP Embedding</B></TD></TR>
+                        <TR><TD><FONT COLOR="#7B1FA2">NUEVO</FONT></TD></TR>
+                        <TR><TD>Imagen → Vector</TD></TR>
+                    </TABLE>>
+                    fillcolor="#FFF59D"
+                    color="#FBC02D"
+                ]
+                
+                // Product Match con manejo de estados
+                subgraph cluster_match_states {
+                    label=""
+                    style="rounded,dashed"
+                    fillcolor="#FFFDE7"
+                    color="#FBC02D"
+                    
+                    product_match [
+                        label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                            <TR><TD><B>🔍 Product Match</B></TD></TR>
+                            <TR><TD><FONT COLOR="#7B1FA2">NUEVO</FONT></TD></TR>
+                            <TR><TD>Búsqueda en Milvus</TD></TR>
+                        </TABLE>>
+                        fillcolor="#FFF59D"
+                        color="#FBC02D"
+                    ]
+                    
+                    match_choice [label="Choice" fillcolor="#FFF9C4" color="#F9A825" shape=diamond fontsize=8]
+                    match_no_match [label="⚠️ No match\n(producto\ndesconocido)" fillcolor="#FFE0B2" color="#EF6C00" fontsize=8]
+                }
+            }
+            
+            // ---- TIMESTAMPING NODE (LO MÁS IMPORTANTE) ----
+            subgraph cluster_timestamping {
+                label="⏱️ TIMESTAMPING (LO MÁS IMPORTANTE)"
+                style="filled,rounded,bold"
+                fillcolor="#FFCCBC"
+                color="#BF360C"
+                fontcolor="#BF360C"
+                penwidth=3
+                
+                timestamping_node [
+                    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                        <TR><TD><B>⏱️ TIMESTAMPING</B></TD></TR>
+                        <TR><TD><FONT COLOR="#BF360C">CRÍTICO</FONT></TD></TR>
+                        <TR><TD>─────────────────</TD></TR>
+                        <TR><TD ALIGN="LEFT">• Unifica Audio + Video</TD></TR>
+                        <TR><TD ALIGN="LEFT">• Por timestamp</TD></TR>
+                        <TR><TD ALIGN="LEFT">• Genera timeline unificado</TD></TR>
+                    </TABLE>>
+                    fillcolor="#FF8A65"
+                    color="#BF360C"
+                    penwidth=2
+                ]
+            }
+            
+            // ---- ENCRYPT NODE ----
+            encrypt_node [
+                label="🔐 Encrypt\nNode"
+                fillcolor="#FFCC80"
+                color="#EF6C00"
+            ]
+        }
+        
+        // --------------------------------------------------------
+        // SUBCLUSTER: SERVICIOS DE SEGURIDAD
+        // --------------------------------------------------------
+        subgraph cluster_seguridad {
+            label="SERVICIOS DE SEGURIDAD"
+            style="filled,rounded"
+            fillcolor="#FCE4EC"
+            color="#AD1457"
+            fontcolor="#AD1457"
+            
+            subgraph cluster_eaas {
+                label="EAAS (Encryption)"
+                style="filled,rounded"
+                fillcolor="#F8BBD9"
+                color="#C2185B"
+                fontcolor="#C2185B"
+                
+                eaas_decrypt [label="🔓 POST /eaas/decrypt\nDesencripta para Dashboard" fillcolor="#F48FB1" color="#D81B60"]
+                eaas_encrypt [label="🔒 POST /eaas/encrypt\nEncripta antes de MongoDB" fillcolor="#F48FB1" color="#D81B60"]
+            }
+            
+            subgraph cluster_anonimizacion {
+                label="Anonimización (LOPDP)"
+                style="filled,rounded"
+                fillcolor="#FFCC80"
+                color="#EF6C00"
+                fontcolor="#EF6C00"
+                
+                anon_service [
+                    label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                        <TR><TD><B>🔒 POST /anonymize</B></TD></TR>
+                        <TR><TD>─────────────────</TD></TR>
+                        <TR><TD ALIGN="LEFT">Detectores para:</TD></TR>
+                        <TR><TD ALIGN="LEFT">• Regex (cédula, tel, email)</TD></TR>
+                        <TR><TD ALIGN="LEFT">• Fuzzy (etiquetas)</TD></TR>
+                        <TR><TD ALIGN="LEFT">• NER spacy (nombres)</TD></TR>
+                        <TR><TD ALIGN="LEFT">• Sensible LOPDP (salud...)</TD></TR>
+                        <TR><TD ALIGN="LEFT">• LLM fallback</TD></TR>
+                        <TR><TD>─────────────────</TD></TR>
+                        <TR><TD>Output: texto con [placeholders]</TD></TR>
+                    </TABLE>>
+                    fillcolor="#FFE0B2"
+                    color="#F57C00"
+                ]
+            }
+        }
+        
+        // --------------------------------------------------------
+        // SUBCLUSTER: AI SERVICES (ACTUALIZADO)
+        // --------------------------------------------------------
+        subgraph cluster_ai_services {
+            label="AI SERVICES (Actualizado)"
+            style="filled,rounded"
+            fillcolor="#E8F5E9"
+            color="#2E7D32"
+            fontcolor="#2E7D32"
+            
+            gemini [
+                label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="2">
+                    <TR><TD><B>🌟 Gemini 1.5 Pro</B></TD></TR>
+                    <TR><TD><FONT COLOR="#1565C0">Reemplaza LLaVA</FONT></TD></TR>
+                    <TR><TD>─────────────────</TD></TR>
+                    <TR><TD>Vision + Chat</TD></TR>
+                </TABLE>>
+                fillcolor="#A5D6A7"
+                color="#388E3C"
+            ]
+            
+            gpt_oss [
+                label="🤖 GPT-OSS-120B\n(:8003)\nLLM Analysis"
+                fillcolor="#A5D6A7"
+                color="#388E3C"
+            ]
+            
+            whisperx [
+                label="🎙️ WhisperX\n(:8002)\nSTT"
+                fillcolor="#A5D6A7"
+                color="#388E3C"
+            ]
+            
+            llava_deprecated [
+                label="❌ LLaVA 1.6 7B\n(DEPRECATED)"
+                fillcolor="#FFCDD2"
+                color="#C62828"
+                style="filled,dashed"
+            ]
+        }
+    }
+
+    // ============================================================
+    // CONEXIONES PRINCIPALES (FLUJO ACTUALIZADO)
+    // ============================================================
+    
+    // Cliente → BL-API
+    apk -> blapi_endpoints [label="HTTPS POST\n(Frames + Audio)" color="#1565C0" penwidth=2 style=bold]
+    dashboard -> blapi_endpoints [label="HTTPS GET" color="#1976D2"]
+    usuarios -> dashboard [style=dashed color="#64B5F6"]
+    
+    // BL-API → Storage
+    blapi_endpoints -> mongodb [label="QUERY" color="#388E3C"]
+    blapi_endpoints -> minio [label="S3 PUT\n(Frames+Audio)" color="#00838F"]
+    blapi_endpoints -> redis [label="PUBLISH" color="#C62828"]
+    blapi_endpoints -> neo4j [label="CYPHER\nQUERY" color="#1565C0" style=dashed]
+    
+    // BL-API → Security
+    blapi_endpoints -> eaas_decrypt [label="POST /decrypt" color="#C2185B"]
+    
+    // Redis → Pipeline (Subscribe)
+    redis -> audio_download [label="SUBSCRIBE" color="#C62828"]
+    redis -> video_receive [label="SUBSCRIBE" color="#C62828"]
+    
+    // MinIO → Pipeline
+    minio -> audio_download [label="S3 GET" color="#00838F"]
+    minio -> video_receive [label="S3 GET\n(Frames)" color="#00838F"]
+    
+    // ---- AUDIO PIPELINE ----
+    audio_download -> deepfilternet [color="#388E3C" penwidth=2]
+    deepfilternet -> silero_vad [color="#388E3C" penwidth=2]
+    silero_vad -> transcription [color="#388E3C" penwidth=2]
+    
+    // Transcription state machine
+    transcription -> transcription_choice [color="#388E3C"]
+    transcription_choice -> anonymize_node [label="✓ SUCCESS" color="#388E3C" penwidth=2]
+    transcription_choice -> transcription_wait [label="PENDING" color="#F9A825" style=dashed]
+    transcription_choice -> transcription_retry [label="ERROR" color="#EF6C00" style=dashed]
+    transcription_wait -> transcription_choice [label="poll" color="#F9A825" style=dashed]
+    transcription_retry -> transcription [label="retry" color="#EF6C00" style=dashed]
+    transcription_retry -> transcription_fail [label="max retries" color="#C62828" style=dashed]
+    transcription_fail -> timestamping_node [label="skip audio\n(video only)" color="#C62828" style=dashed]
+    
+    anonymize_node -> analysis_node [color="#388E3C" penwidth=2]
+    analysis_node -> audio_output [color="#388E3C" penwidth=2]
+    
+    // ---- VIDEO PIPELINE (ACTUALIZADO) ----
+    video_receive -> yolo_detection [color="#F9A825" penwidth=2]
+    
+    // YOLO state machine
+    yolo_detection -> yolo_choice [color="#F9A825"]
+    yolo_choice -> clip_embedding [label="✓ DETECTED" color="#F9A825" penwidth=2]
+    yolo_choice -> yolo_retry [label="ERROR" color="#EF6C00" style=dashed]
+    yolo_choice -> clip_embedding [label="NO OBJECTS\n(continue)" color="#9E9E9E" style=dashed]
+    yolo_retry -> yolo_detection [label="retry" color="#EF6C00" style=dashed]
+    yolo_retry -> yolo_fail [label="max retries" color="#C62828" style=dashed]
+    yolo_fail -> timestamping_node [label="skip frame" color="#C62828" style=dashed]
+    
+    clip_embedding -> product_match [color="#F9A825" penwidth=2]
+    
+    // Product Match state machine
+    product_match -> match_choice [color="#F9A825"]
+    match_choice -> timestamping_node [label="✓ MATCHED" color="#F9A825" penwidth=2 style=bold]
+    match_choice -> match_no_match [label="NO MATCH" color="#EF6C00" style=dashed]
+    match_no_match -> timestamping_node [label="producto\ndesconocido" color="#EF6C00" style=dashed]
+    
+    // Product Match ↔ Milvus
+    product_match -> milvus [label="Vector\nSearch" color="#7B1FA2" style=dashed]
+    
+    // ---- CONVERGENCIA EN TIMESTAMPING ----
+    audio_output -> timestamping_node [label="audio_analysis" color="#388E3C" penwidth=2 style=bold]
+    // video_detections llega desde match_choice (flujo principal)
+    
+    // ---- TIMESTAMPING → OUTPUT ----
+    timestamping_node -> encrypt_node [label="unified_timeline" color="#BF360C" penwidth=2 style=bold]
+    
+    // Encrypt → Storage
+    encrypt_node -> mongodb [label="INSERT\n(timeline)" color="#EF6C00" penwidth=2]
+    encrypt_node -> neo4j [label="INSERT\n(graph)" color="#1565C0" penwidth=2]
+    
+    // ---- AI SERVICES CONNECTIONS ----
+    transcription -> whisperx [label="HTTPS POST" color="#388E3C"]
+    analysis_node -> gpt_oss [label="Prompts" color="#388E3C"]
+    anonymize_node -> anon_service [label="POST /anonymize" color="#F57C00"]
+    timestamping_node -> gemini [label="Correlation\n+ Questions" color="#1565C0"]
+    
+    // Security services
+    encrypt_node -> eaas_encrypt [label="POST /encrypt" color="#C2185B"]
+    anon_service -> gpt_oss [label="LLM fallback" color="#388E3C" style=dashed]
+
+    // ============================================================
+    // LEYENDA
+    // ============================================================
+    subgraph cluster_legend {
+        label="LEYENDA"
+        style="filled,rounded"
+        fillcolor="white"
+        color="#9E9E9E"
+        fontcolor="#616161"
+        
+        legend [
+            label=<<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="4">
+                <TR><TD COLSPAN="2"><B>CAMBIOS vs VERSIÓN ANTERIOR:</B></TD></TR>
+                <TR><TD>━━━━━━━━━━━━━━━━━━━━━━━━━</TD><TD></TD></TR>
+                <TR><TD BGCOLOR="#E8F5E9">🟢 NUEVO</TD><TD>Neo4j, Milvus, YOLO, CLIP, Timestamping</TD></TR>
+                <TR><TD BGCOLOR="#FFCDD2">🔴 ELIMINADO</TD><TD>LLaVA, Frame Extractor, Fusion Nodes</TD></TR>
+                <TR><TD BGCOLOR="#FFF9C4">🟡 MODIFICADO</TD><TD>APK (Frames+Audio), Video Pipeline</TD></TR>
+                <TR><TD>━━━━━━━━━━━━━━━━━━━━━━━━━</TD><TD></TD></TR>
+                <TR><TD COLSPAN="2"><B>MANEJO DE ESTADOS (estilo AWS):</B></TD></TR>
+                <TR><TD>━━━━━━━━━━━━━━━━━━━━━━━━━</TD><TD></TD></TR>
+                <TR><TD>◇ Choice</TD><TD>Decisión basada en resultado</TD></TR>
+                <TR><TD BGCOLOR="#FFF9C4">⏳ Wait</TD><TD>Espera con polling</TD></TR>
+                <TR><TD BGCOLOR="#FFE0B2">🔄 Retry</TD><TD>Reintento (máx 3)</TD></TR>
+                <TR><TD BGCOLOR="#FFCDD2">❌ Fail</TD><TD>Fallo, continúa sin ese dato</TD></TR>
+                <TR><TD BGCOLOR="#E8F5E9">✓ SUCCESS</TD><TD>Éxito, continúa flujo principal</TD></TR>
+                <TR><TD>━━━━━━━━━━━━━━━━━━━━━━━━━</TD><TD></TD></TR>
+                <TR><TD><B>Líneas gruesas</B></TD><TD>Flujo principal (happy path)</TD></TR>
+                <TR><TD><B>Líneas punteadas</B></TD><TD>Flujos alternativos / errores</TD></TR>
+            </TABLE>>
+            shape=none
+            fillcolor="white"
+        ]
+    }
+}

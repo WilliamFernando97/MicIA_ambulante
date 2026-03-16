@@ -1,0 +1,9 @@
+version: "3.9"
+services:
+  voice_assistant_service:
+    build: .
+    environment:
+      - CLIENT_UUID=${CLIENT_UUID}
+      - GATEWAY_HOST=${GATEWAY_HOST}
+    ports:
+      - "8131:8000"

@@ -1,0 +1,103 @@
+# ============================================================================
+# BL API Farmamia - Python Dependencies
+# Python 3.13 | Security Hardened | Updated 2025-11-25
+# ============================================================================
+
+# ============================================================================
+# CORE FRAMEWORK - Security Critical
+# ============================================================================
+# 🔒 CRITICAL: FastAPI 0.121+ includes fix for GHSA-7f5h-v6xp-fcq8 (Starlette RCE)
+# 🔒 uvicorn 0.30+ includes multiple security fixes
+fastapi>=0.121.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+python-dotenv>=1.1.1,<2.0.0
+httpx>=0.28.1,<0.29.0
+python-multipart>=0.0.20,<0.1.0
+
+# ============================================================================
+# DATA SCIENCE & MACHINE LEARNING
+# ============================================================================
+# 🔄 numpy 2.1+ adds Python 3.13 compatibility
+# 🔄 pandas 2.3+ performance improvements
+# 🔄 scikit-learn 1.7+ new features
+numpy>=2.1.0,<3.0.0
+pandas>=2.3.0,<2.6.0
+scikit-learn>=1.7.0,<1.9.0
+openpyxl>=3.1.0,<3.2.0
+xlrd>=2.0.1,<2.1.0
+
+# ============================================================================
+# NLP & EMBEDDINGS
+# ============================================================================
+# 🔒 transformers 4.53+ fixes multiple CVEs
+# 🔒 sentence-transformers 3.0+ major version upgrade with API changes
+# ⚠️ huggingface-hub required by transformers 4.53+
+transformers>=4.53.0,<5.0.0
+huggingface-hub>=0.30.0,<1.0.0
+sentence-transformers>=3.0.0,<3.3.0
+einops>=0.8.0,<1.0.0
+rank-bm25>=0.2.2,<0.3.0
+
+# ============================================================================
+# CONNECTIVITY & SECURITY
+# ============================================================================
+# 🔒 cryptography 45+ latest security patches
+# 🔒 bcrypt 4.2+ security improvements
+# 🔒 pymongo 4.10+ security fixes
+requests>=2.32.0,<2.33.0
+cryptography>=45.0.0,<46.0.0
+PyJWT>=2.9.0,<2.10.0
+bcrypt>=4.2.0,<5.0.0
+pymongo>=4.10.0,<5.0.0
+neo4j
+pymilvus>=2.5.11,<2.6.0
+minio>=7.2.0,<8.0.0
+redis>=5.0.0,<6.0.0
+
+# ============================================================================
+# LLM ORCHESTRATION
+# ============================================================================
+# 🔒 CRITICAL: langgraph-checkpoint 3.0+ fixes GHSA-wwqv-p2pp-99h5 (RCE)
+# 🔄 langchain 0.3.27+ latest features
+# 🔄 openai 1.86+ API updates
+# 🔄 anthropic 0.55+ Claude improvements
+langchain>=0.3.27,<0.4.0
+langchain-community>=0.3.27,<0.4.0
+langchain-openai>=0.3.26,<0.4.0
+langchain-nvidia-ai-endpoints>=0.3.10,<0.4.0
+langgraph>=0.5.0,<0.6.0 
+langgraph-checkpoint>=3.0.0,<4.0.0
+anthropic>=0.55.0,<1.0.0
+openai>=1.86.0,<2.0.0
+PyYAML>=6.0.2,<7.0.0
+
+# ============================================================================
+# UTILITIES & VALIDATION
+# ============================================================================
+# 🔄 pydantic 2.9+ new features and performance
+pydantic>=2.9.0,<3.0.0
+pydantic-settings>=2.10.1,<3.0.0
+nltk>=3.9.0,<4.0.0
+dateparser>=1.2.2,<2.0.0
+retry2>=0.9.3,<1.0.0
+reportlab>=4.1.0,<5.0.0
+sentry-sdk>=1.18.0,<2.0.0
+PyMuPDF>=1.26.1,<1.27.0
+nvidia-riva-client>=2.16.0,<2.17.0
+
+# ============================================================================
+# NOTES
+# ============================================================================
+# 📝 Major version upgrades that may require code changes:
+#    - sentence-transformers: 2.x → 3.x (check API compatibility)
+#    - numpy: possible API changes in 2.x
+#
+# 🔒 Security-critical packages (DO NOT DOWNGRADE):
+#    - fastapi >= 0.121.0 (GHSA-7f5h-v6xp-fcq8)
+#    - langgraph-checkpoint >= 3.0.0 (GHSA-wwqv-p2pp-99h5)
+#    - transformers >= 4.53.0 (multiple CVEs)
+#    - pymongo >= 4.10.0 (security fixes)
+#    - bcrypt >= 4.2.0 (security improvements)
+#    - cryptography >= 45.0.0 (latest patches)
+#
+# 📦 Setuptools pinned in Dockerfile to 78.1.1 (CVE fixes)

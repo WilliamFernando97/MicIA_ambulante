@@ -1,0 +1,28 @@
+# Test dependencies for pipeline-service
+
+# Core testing
+pytest>=7.4.0
+pytest-asyncio>=0.21.0
+pytest-cov>=4.1.0
+pytest-mock>=3.11.0
+pytest-timeout>=2.2.0
+
+# HTTP mocking
+httpx>=0.24.0
+respx>=0.20.0
+
+# Async testing
+anyio>=3.7.0
+trio>=0.22.0
+
+# Fixtures and factories
+factory-boy>=3.3.0
+faker>=19.0.0
+
+# Code quality (opcional)
+pytest-xdist>=3.3.0  # Parallel test execution
+
+# Performance testing (opcional)
+pytest-benchmark>=4.0.0
+locust>=2.15.0  # Load testing
+
