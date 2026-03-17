@@ -39,14 +39,25 @@ NEO4J_PASSWORD = os.getenv("NEO4J_PASSWORD", "neo4jpassword123")
 
 
 PRODUCT_LIBRARY: Dict[str, Dict[str, Any]] = {
+    "genfar_grip": {
+        "key": "genfar_grip",
+        "sku": "SKU-GFG-040",
+        "nombre": "GenFar Grip",
+        "categoria": "ALIVIO RESPIRATORIO",
+        "marca": "GenFar",
+        "confidence": 0.72,
+        "match_type": "semantic_context",
+        "sku_nombre": "GENFAR GRIP SOBRES",
+    },
     "lemon_flu": {
         "key": "lemon_flu",
-        "sku": "",
+        "sku": "SKU-LF-001",
         "nombre": "Lemon Flu",
         "categoria": "ALIVIO RESPIRATORIO",
         "marca": "Lemon Flu",
         "confidence": 0.91,
         "match_type": "semantic_curated",
+        "sku_nombre": "LEMON FLU SOBRES",
     },
     "kufer_q": {
         "key": "kufer_q",
@@ -80,6 +91,29 @@ PRODUCT_LIBRARY: Dict[str, Dict[str, Any]] = {
     },
 }
 
+SCENARIO_LIBRARY: Dict[str, Dict[str, str]] = {
+    "disponibilidad-busqueda": {
+        "id": "disponibilidad-busqueda",
+        "title": "Disponibilidad y Busqueda",
+        "description": "Escenarios de busqueda, falta de stock o reemplazo inmediato durante la atencion.",
+    },
+    "consultas-asesoramiento": {
+        "id": "consultas-asesoramiento",
+        "title": "Consultas y Asesoramiento",
+        "description": "Conversaciones donde se orienta al cliente sobre gripe, higado, piel y alivio complementario.",
+    },
+    "procesamiento-pagos": {
+        "id": "procesamiento-pagos",
+        "title": "Procesamiento de Pagos",
+        "description": "Cierre comercial, promociones aplicadas y conversion efectiva o mixta de la recomendacion.",
+    },
+    "seguimiento-recordatorios": {
+        "id": "seguimiento-recordatorios",
+        "title": "Seguimiento y Recordatorios",
+        "description": "Recomendaciones complementarias o continuidad sugerida desde la conversacion comercial.",
+    },
+}
+
 
 def _utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -95,6 +129,11 @@ def _coerce_datetime(value: Any, fallback: datetime) -> datetime:
         except ValueError:
             return fallback
     return fallback
+
+
+def _normalize_sku(value: Any) -> Any:
+    text = str(value or "").strip()
+    return text or None
 
 
 def _build_video_product(product_key: str, timestamp_ms: int) -> Dict[str, Any]:
@@ -115,13 +154,20 @@ def _build_curated_plan() -> List[Dict[str, Any]]:
     return [
         {
             "segment_idx": 0,
-            "video_product_keys": ["lemon_flu"],
-            "visible_names": ["Lemon Flu"],
+            "video_product_keys": ["genfar_grip", "lemon_flu"],
+            "visible_names": ["GenFar Grip", "Lemon Flu"],
             "gemini_description": (
-                "Se observa el mostrador con productos para alivio respiratorio listos "
-                "para mostrar al cliente."
+                "Se observa el mostrador con opciones para alivio respiratorio. "
+                "GenFar Grip aparece como producto visible de contexto mientras el asesor "
+                "inicia la orientacion, pero la historia comercial luego se mueve hacia "
+                "Lemon Flu como resolucion principal."
             ),
             "scene_type": "asesoramiento",
+            "scenario_ids": ["consultas-asesoramiento"],
+            "scenario_note": (
+                "GenFar Grip se conserva como producto visible de contexto en mostrador, "
+                "sin desplazar el happy path centrado en Lemon Flu."
+            ),
             "correlacion": None,
         },
         {
@@ -133,13 +179,15 @@ def _build_curated_plan() -> List[Dict[str, Any]]:
             ),
             "scene_type": "incidencia_y_resolucion",
             "incidencias": ["producto defectuoso", "sin stock"],
+            "scenario_ids": ["disponibilidad-busqueda", "consultas-asesoramiento"],
+            "scenario_note": "La incidencia de stock y defecto obliga a reemplazar la recomendacion inicial.",
             "heard_product_keys": ["lemon_flu"],
             "matched_product_key": "lemon_flu",
             "correlacion": {
                 "tipo": "recomendacion_confirmada",
                 "producto_audio": "Lemon Flu",
                 "producto_video": "Lemon Flu",
-                "producto_sku": "",
+                "producto_sku": PRODUCT_LIBRARY["lemon_flu"]["sku"],
                 "score": 0.91,
                 "confianza": "alta",
                 "match_details": [
@@ -156,6 +204,8 @@ def _build_curated_plan() -> List[Dict[str, Any]]:
                 "Se muestra Kufer Q como producto para el cuidado del higado y se comunica la promocion."
             ),
             "scene_type": "promocion_dirigida",
+            "scenario_ids": ["consultas-asesoramiento"],
+            "scenario_note": "Escenario de recomendacion complementaria para necesidad adicional del cliente.",
             "heard_product_keys": ["kufer_q"],
             "matched_product_key": "kufer_q",
             "correlacion": {
@@ -180,6 +230,8 @@ def _build_curated_plan() -> List[Dict[str, Any]]:
                 "y Effaclar Mat como hidratante para complementar la venta."
             ),
             "scene_type": "cross_selling_dermocosmetico",
+            "scenario_ids": ["seguimiento-recordatorios", "consultas-asesoramiento"],
+            "scenario_note": "Cross-selling dermocosmetico sugerido como continuidad de cuidado.",
             "heard_product_keys": ["anthelios", "effaclar_mat"],
             "matched_product_key": "anthelios",
             "correlacion": {
@@ -203,6 +255,8 @@ def _build_curated_plan() -> List[Dict[str, Any]]:
                 "El cliente confirma la compra del bloqueador y del limpiador, y se cierra la factura."
             ),
             "scene_type": "cierre_comercial",
+            "scenario_ids": ["procesamiento-pagos"],
+            "scenario_note": "Segmento de aceptacion final y cierre comercial de la sesion.",
             "heard_product_keys": ["anthelios", "effaclar_mat"],
             "matched_product_key": "effaclar_mat",
             "correlacion": {
@@ -272,6 +326,8 @@ def _build_curated_timeline(base_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
                     "personas": [{"rol": "asesor", "acciones": ["mostrar_producto"]}],
                     "tipo_interaccion": item.get("scene_type", "asesoramiento"),
                     "incidencias": item.get("incidencias", []),
+                    "scenario_ids": item.get("scenario_ids", []),
+                    "scenario_note": item.get("scenario_note", ""),
                     "estado_area": "ordenado",
                     "observaciones": (
                         "Sesion preparada para trazabilidad de dashboard, chat y grafo."
@@ -280,6 +336,8 @@ def _build_curated_timeline(base_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
                 "description": item["gemini_description"],
                 "tokens_used": 0,
             },
+            "scenario_ids": item.get("scenario_ids", []),
+            "scenario_note": item.get("scenario_note", ""),
             "correlacion": item.get("correlacion"),
         }
         timeline.append(segment)
@@ -291,8 +349,8 @@ def _build_audio_products() -> Dict[str, Any]:
     items = [
         {
             "nombre_detectado": "Lemon Flu",
-            "sku": "",
-            "nombre_catalogo": "Lemon Flu",
+            "sku": PRODUCT_LIBRARY["lemon_flu"]["sku"],
+            "nombre_catalogo": PRODUCT_LIBRARY["lemon_flu"]["sku_nombre"],
             "categoria": "ALIVIO RESPIRATORIO",
             "evidencia": "Se recomienda Lemon Flu como alternativa por falta de stock.",
             "disponible": True,
@@ -339,6 +397,22 @@ def _build_audio_products() -> Dict[str, Any]:
 def _build_curated_products() -> List[Dict[str, Any]]:
     return [
         {
+            "nombre": "GenFar Grip",
+            "fuentes": ["gemini_vision"],
+            "mencionado_audio": False,
+            "visto_video": True,
+            "forma_mencion": "contexto_visual",
+            "evidencia_visual": "GenFar Grip queda visible en el mostrador como producto respiratorio de contexto.",
+            "confianza": "media",
+            "notas": "Producto visible al inicio de la atencion, sin convertirse en el eje del cierre comercial.",
+            "sku": PRODUCT_LIBRARY["genfar_grip"]["sku"],
+            "sku_nombre": PRODUCT_LIBRARY["genfar_grip"]["sku_nombre"],
+            "sku_categoria": "ALIVIO RESPIRATORIO",
+            "sku_marca": "GenFar",
+            "sku_score": 0.72,
+            "match_type": "semantic_context",
+        },
+        {
             "nombre": "Lemon Flu",
             "fuentes": ["gemini_correlation", "gemini_vision"],
             "mencionado_audio": True,
@@ -351,8 +425,8 @@ def _build_curated_products() -> List[Dict[str, Any]]:
             "evidencia_visual": "Se muestra Lemon Flu como alternativa en el mostrador.",
             "confianza": "alta",
             "notas": "Se usa como sustituto inmediato del producto defectuoso.",
-            "sku": "",
-            "sku_nombre": "Lemon Flu",
+            "sku": PRODUCT_LIBRARY["lemon_flu"]["sku"],
+            "sku_nombre": PRODUCT_LIBRARY["lemon_flu"]["sku_nombre"],
             "sku_categoria": "ALIVIO RESPIRATORIO",
             "sku_marca": "Lemon Flu",
             "sku_score": 0.91,
@@ -496,8 +570,9 @@ def _build_final_analysis(timeline: List[Dict[str, Any]]) -> Dict[str, Any]:
     return {
         "session_story": (
             "Cliente llega por alivio para la gripe, se detecta un producto defectuoso, "
-            "se propone Lemon Flu, luego Kufer Q y finalmente se concreta una venta con "
-            "Anthelios y Effaclar Mat de La Roche-Posay."
+            "GenFar Grip queda visible como contexto de mostrador, se propone Lemon Flu, "
+            "luego Kufer Q y finalmente se concreta una venta con Anthelios y Effaclar Mat "
+            "de La Roche-Posay."
         ),
         "productos_identificados": products,
         "gemini_correlation": {
@@ -578,6 +653,7 @@ def _build_analysis_doc(
             "segments_persisted": len(timeline),
             "products_linked": len(_build_curated_products()),
             "correlations_linked": len(final_analysis["gemini_correlation"]["productos_correlacionados"]),
+            "scenarios_linked": len({scenario_id for seg in timeline for scenario_id in seg.get("scenario_ids", [])}),
         },
         "video_pipeline_metrics": {
             "frames_count": base_session.get("total_frames", base_pipeline.get("frames_count", 0)),
@@ -674,6 +750,7 @@ def _upsert_mongo(session_id: str) -> Dict[str, Any]:
         "session_id": session_id,
         "timeline": analysis_doc["unified_timeline"],
         "products": final_analysis["productos_identificados"],
+        "scenarios": [SCENARIO_LIBRARY[scenario_id] for scenario_id in sorted({scenario_id for seg in analysis_doc["unified_timeline"] for scenario_id in seg.get("scenario_ids", [])}) if scenario_id in SCENARIO_LIBRARY],
         "semantic_correlations": final_analysis["gemini_correlation"]["productos_correlacionados"],
         "cobertura": analysis_doc["correlation_metrics"]["cobertura_audio_video"],
         "created_at": now.isoformat(),
@@ -694,7 +771,7 @@ def _clear_existing_session_graph(tx, session_id: str) -> None:
     tx.run(
         """
         MATCH (s:Session {session_id: $session_id})
-        OPTIONAL MATCH (s)-[r:TOTAL_PRODUCTS|IDENTIFIED_PRODUCT|AT_LOCATION]->()
+        OPTIONAL MATCH (s)-[r:TOTAL_PRODUCTS|IDENTIFIED_PRODUCT|AT_LOCATION|HAS_SCENARIO]->()
         DELETE r
         """,
         session_id=session_id,
@@ -714,6 +791,7 @@ def _upsert_neo4j(payload: Dict[str, Any]) -> None:
     session_id = payload["session_id"]
     timeline = payload["timeline"]
     products = payload["products"]
+    scenarios = payload["scenarios"]
 
     with driver.session() as neo_session:
         neo_session.execute_write(_clear_existing_session_graph, session_id)
@@ -739,6 +817,21 @@ def _upsert_neo4j(payload: Dict[str, Any]) -> None:
             location_name=DEFAULT_LOCATION_NAME,
         )
 
+        for scenario in scenarios:
+            neo_session.run(
+                """
+                MATCH (s:Session {session_id: $session_id})
+                MERGE (sc:Scenario {id: $scenario_id})
+                SET sc.title = $title,
+                    sc.description = $description
+                MERGE (s)-[:HAS_SCENARIO]->(sc)
+                """,
+                session_id=session_id,
+                scenario_id=scenario["id"],
+                title=scenario["title"],
+                description=scenario["description"],
+            )
+
         for product in products:
             merge_selector = _product_merge_selector(product)
             neo_session.run(
@@ -753,7 +846,7 @@ def _upsert_neo4j(payload: Dict[str, Any]) -> None:
                 MERGE (s)-[:IDENTIFIED_PRODUCT]->(p)
                 """,
                 session_id=session_id,
-                sku=product.get("sku", ""),
+                sku=_normalize_sku(product.get("sku")),
                 nombre=product["nombre"],
                 categoria=product.get("sku_categoria") or product.get("categoria", ""),
                 marca=product.get("sku_marca") or product.get("marca", ""),
@@ -789,6 +882,26 @@ def _upsert_neo4j(payload: Dict[str, Any]) -> None:
                 word_count=segment.get("audio", {}).get("word_count", 0),
             )
 
+            for scenario_id in segment.get("scenario_ids", []):
+                scenario = SCENARIO_LIBRARY.get(scenario_id)
+                if not scenario:
+                    continue
+                neo_session.run(
+                    """
+                    MATCH (seg:TimelineSegment {segment_id: $segment_id})
+                    MERGE (sc:Scenario {id: $scenario_id})
+                    SET sc.title = $title,
+                        sc.description = $description
+                    MERGE (seg)-[r:IN_SCENARIO]->(sc)
+                    SET r.note = $note
+                    """,
+                    segment_id=f"{session_id}_seg_{segment['segment_idx']}",
+                    scenario_id=scenario["id"],
+                    title=scenario["title"],
+                    description=scenario["description"],
+                    note=segment.get("scenario_note", ""),
+                )
+
             for product in segment.get("video", {}).get("productos_vistos", []):
                 merge_selector = _product_merge_selector(product)
                 neo_session.run(
@@ -802,7 +915,7 @@ def _upsert_neo4j(payload: Dict[str, Any]) -> None:
                     MERGE (seg)-[:SEEN]->(p)
                     """,
                     segment_id=f"{session_id}_seg_{segment['segment_idx']}",
-                    sku=product.get("sku", ""),
+                    sku=_normalize_sku(product.get("sku")),
                     nombre=product["nombre"],
                     categoria=product.get("categoria", ""),
                     marca=product.get("marca", ""),
@@ -837,7 +950,7 @@ def _upsert_neo4j(payload: Dict[str, Any]) -> None:
                     MERGE (seg)-[:HEARD]->(p)
                     """,
                     segment_id=f"{session_id}_seg_{segment['segment_idx']}",
-                    sku=product.get("sku", ""),
+                    sku=_normalize_sku(product.get("sku")),
                     nombre=product["nombre"],
                     categoria=product.get("categoria", ""),
                     marca=product.get("marca", ""),
@@ -867,7 +980,7 @@ def _upsert_neo4j(payload: Dict[str, Any]) -> None:
                         r.confidence = $confidence
                     """,
                     segment_id=f"{session_id}_seg_{segment['segment_idx']}",
-                    sku=product.get("sku", ""),
+                    sku=_normalize_sku(product.get("sku")),
                     nombre=product["nombre"],
                     categoria=product.get("categoria", ""),
                     marca=product.get("marca", ""),

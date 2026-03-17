@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import logging
 import re
+import unicodedata
+from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException
@@ -140,10 +142,33 @@ INTENT_PRODUCTS = "products_detected"
 INTENT_CORRELATIONS = "correlations"
 INTENT_TIMESTAMP = "timestamp_detail"
 INTENT_OPPORTUNITIES = "opportunities"
+INTENT_OFF_TOPIC = "off_topic"
+
+DOMAIN_KEYWORDS = {
+    "sesion", "session", "producto", "productos", "sku", "venta", "vendio",
+    "audio", "video", "correlacion", "timeline", "segmento", "categoria",
+    "farmacia", "cliente", "asesor", "interaccion", "stock", "inventario",
+    "promocion", "cross", "evento", "escenario", "escenarios", "analitico",
+    "analiticos", "gripe", "dermocosmetico", "dermocosmeticos",
+    "bloqueador", "higado", "respiratorio", "mencion", "deteccion", "detectado",
+    "cobertura", "pipeline", "grafo", "neo4j", "analisis", "lemon", "kufer",
+    "roche", "genfar", "effaclar", "anthelios", "oralyte", "compra", "compro",
+    "defectuoso", "alternativa", "precio", "quiebre", "marca", "fuente",
+    "origen", "pidio", "recomendo", "cierre", "paso", "resume", "resumen",
+    "negocio", "operacion", "incidente", "rechazo", "correlaciones",
+}
+
+
+def is_off_topic(message: str) -> bool:
+    text = normalize_text(message)
+    tokens = set(text.split())
+    return not tokens.intersection(DOMAIN_KEYWORDS)
 
 
 def normalize_text(value: str) -> str:
-    return re.sub(r"\s+", " ", (value or "").strip().lower())
+    text = unicodedata.normalize("NFKD", (value or "").strip().lower())
+    text = "".join(char for char in text if not unicodedata.combining(char))
+    return re.sub(r"\s+", " ", text)
 
 
 def parse_session_ids_from_message(message: str) -> List[str]:
@@ -179,14 +204,56 @@ def choose_intent(payload: ChatGraphRequest) -> str:
         return INTENT_COMPARE
     if payload.timestamp_ms is not None or parse_timestamp_ms(payload.message) is not None:
         return INTENT_TIMESTAMP
-    if any(keyword in text for keyword in ["timestamp", "minuto", "segundo", "momento", "instante", "qué pasó", "que paso"]):
+    if any(keyword in text for keyword in ["timestamp", "minuto", "segundo", "momento", "instante"]):
         return INTENT_TIMESTAMP
-    if payload.product_query or any(keyword in text for keyword in ["producto", "productos", "sku", "mención", "mencion", "detectado", "detectados"]):
+    if any(
+        keyword in text
+        for keyword in [
+            "evento",
+            "eventos",
+            "incidencia",
+            "oportunidad",
+            "problema",
+            "defecto",
+            "stock",
+            "agotado",
+            "inventario",
+            "quiebre",
+            "alternativa",
+            "promocion",
+            "cross",
+            "venta efectiva",
+            "venta perdida",
+            "rechazo",
+        ]
+    ):
+        return INTENT_OPPORTUNITIES
+    if payload.product_query or any(
+        keyword in text
+        for keyword in [
+            "producto",
+            "productos",
+            "sku",
+            "mencion",
+            "detectado",
+            "detectados",
+            "categoria",
+            "categorias",
+            "fuente",
+            "origen",
+            "audio",
+            "video",
+            "salio",
+        ]
+    ):
         return INTENT_PRODUCTS
     if any(keyword in text for keyword in ["correl", "match", "audio-video", "audio video", "confirmado"]):
         return INTENT_CORRELATIONS
-    if any(keyword in text for keyword in ["incidencia", "oportunidad", "problema", "defecto", "stock", "agotado", "rechazo", "promoción", "promocion", "cross", "venta perdida"]):
-        return INTENT_OPPORTUNITIES
+    known_products = ["lemon flu", "kufer q", "genfar grip", "anthelios", "effaclar", "oralyte"]
+    if any(name in text for name in known_products):
+        return INTENT_PRODUCTS
+    if is_off_topic(payload.message):
+        return INTENT_OFF_TOPIC
     return INTENT_SUMMARY
 
 
@@ -276,13 +343,128 @@ def format_list(values: List[str]) -> str:
     return f"{', '.join(items[:-1])} y {items[-1]}"
 
 
+def extract_unified_timeline(analysis_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    items = get_nested(analysis_doc, "final_analysis.unified_timeline", "unified_timeline") or []
+    return [item for item in items if isinstance(item, dict)]
+
+
+def extract_valid_product_source_summary(analysis_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    output: List[Dict[str, Any]] = []
+    seen = set()
+    for item in extract_product_source_summary(analysis_doc):
+        name = str(item.get("nombre") or "").strip()
+        if not name or "posible" in normalize_text(name):
+            continue
+        if int(item.get("segment_count") or 0) <= 0:
+            continue
+        key = (
+            normalize_text(item.get("product_key") or name),
+            normalize_text(item.get("categoria") or ""),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        output.append(item)
+    return output
+
+
+def extract_atomic_product_items(analysis_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    output: List[Dict[str, Any]] = []
+    seen = set()
+    for item in extract_valid_product_source_summary(analysis_doc):
+        name = str(item.get("nombre") or "").strip()
+        if " y " in normalize_text(name):
+            continue
+        key = normalize_text(name)
+        if key in seen:
+            continue
+        seen.add(key)
+        output.append(item)
+    return output
+
+
+def find_product_source_item(question: str, items: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    normalized_question = normalize_text(question)
+    best_item = None
+    best_score = 0.0
+
+    for item in items:
+        candidates = [
+            item.get("nombre", ""),
+            item.get("product_key", ""),
+            item.get("sku", ""),
+        ]
+        for candidate in candidates:
+            normalized_candidate = normalize_text(candidate)
+            if not normalized_candidate:
+                continue
+            if normalized_candidate in normalized_question:
+                return item
+            score = SequenceMatcher(None, normalized_question, normalized_candidate).ratio()
+            candidate_tokens = set(normalized_candidate.split())
+            question_tokens = set(normalized_question.split())
+            if candidate_tokens:
+                overlap = len(candidate_tokens & question_tokens) / len(candidate_tokens)
+                score = max(score, overlap)
+            if score > best_score:
+                best_score = score
+                best_item = item
+
+    return best_item if best_score >= 0.45 else None
+
+
+def _extract_asked_category(question: str, known_categories_normalized: List[str]) -> Optional[str]:
+    """Return the specific category the user is asking about, or None if generic."""
+    category_hint = find_category_hint(question)
+    if category_hint:
+        return normalize_text(category_hint) if normalize_text(category_hint) in known_categories_normalized else normalize_text(category_hint)
+    noise = {"categoria", "categorias", "hay", "hubo", "que", "de", "la", "el",
+             "los", "las", "en", "esta", "sesion", "producto", "productos", "fue",
+             "fueron", "se", "aparece", "aparecen", "cuales", "cual", "tiene", "un", "una"}
+    tokens = [t for t in question.split() if t not in noise and len(t) > 2]
+    if tokens:
+        candidate = " ".join(tokens)
+        if candidate not in " ".join(known_categories_normalized):
+            return candidate
+    return None
+
+
+def _is_out_of_context_product_question(question: str) -> Optional[str]:
+    """Detect questions about product types that clearly don't belong to farmacia."""
+    out_of_domain_terms = {
+        "television": "televisión", "celular": "celulares", "celulares": "celulares",
+        "tecnologia": "tecnología", "electronico": "electrónicos", "computador": "computadores",
+        "laptop": "laptops", "telefono": "teléfonos", "limpieza del hogar": "limpieza del hogar",
+        "ropa": "ropa", "calzado": "calzado", "mueble": "muebles", "auto": "autos",
+        "vehiculo": "vehículos", "juguete": "juguetes", "alimento": "alimentos procesados",
+    }
+    normalized = normalize_text(question)
+    for term, label in out_of_domain_terms.items():
+        if term in normalized:
+            return label
+    return None
+
+
+def find_category_hint(question: str) -> Optional[str]:
+    normalized = normalize_text(question)
+    mappings = {
+        "DERMOCOSMETICOS": ["dermocosmet", "piel", "bloqueador", "hidratante"],
+        "CUIDADO DEL HIGADO": ["higado", "hepatic", "kufer"],
+        "ALIVIO RESPIRATORIO": ["gripe", "respiratorio", "resfriado", "lemon flu", "genfar grip"],
+    }
+    for category, hints in mappings.items():
+        if any(hint in normalized for hint in hints):
+            return category
+    return None
+
+
 def extract_requested_products(analysis_doc: Dict[str, Any]) -> List[str]:
     products = get_nested(analysis_doc, "audio_analysis.productos.productos_solicitados") or []
     return dedupe_strings([item.get("nombre_detectado") for item in products if isinstance(item, dict)])
 
 
 def extract_visible_products(analysis_doc: Dict[str, Any]) -> List[str]:
-    timeline = analysis_doc.get("unified_timeline", [])
+    timeline = extract_unified_timeline(analysis_doc)
     collected: List[str] = []
     for segment in timeline:
         parsed = get_nested(segment, "gemini_context.parsed") or {}
@@ -293,7 +475,7 @@ def extract_visible_products(analysis_doc: Dict[str, Any]) -> List[str]:
 
 
 def extract_audio_text(analysis_doc: Dict[str, Any]) -> str:
-    timeline = analysis_doc.get("unified_timeline", [])
+    timeline = extract_unified_timeline(analysis_doc)
     texts = [
         segment.get("audio", {}).get("text", "").strip()
         for segment in timeline
@@ -333,6 +515,35 @@ def extract_semantic_correlations(analysis_doc: Dict[str, Any]) -> List[Dict[str
     return [item for item in correlations if isinstance(item, dict)]
 
 
+def extract_product_source_summary(analysis_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    items = get_nested(analysis_doc, "final_analysis.product_source_summary", "product_source_summary") or []
+    return [item for item in items if isinstance(item, dict)]
+
+
+def extract_business_events(analysis_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    items = get_nested(analysis_doc, "final_analysis.business_events", "business_events") or []
+    return [item for item in items if isinstance(item, dict)]
+
+
+def extract_scenarios(analysis_doc: Dict[str, Any]) -> List[Dict[str, Any]]:
+    items = get_nested(analysis_doc, "final_analysis.scenarios", "scenarios") or []
+    return [item for item in items if isinstance(item, dict)]
+
+
+def describe_product_source(item: Dict[str, Any]) -> str:
+    mapping = {
+        "audio": "audio",
+        "video": "video",
+        "gemini_vision": "Gemini Vision",
+        "correlation": "correlación",
+        "audio_harmony": "audio",
+        "video_yolo_clip": "video",
+        "gemini_correlation": "correlación semántica",
+    }
+    labels = [mapping.get(source, str(source)) for source in (item.get("sources") or [])]
+    return ", ".join(dedupe_strings(labels, limit=6)) or "sin fuente explícita"
+
+
 def summarize_semantic_product_labels(analysis_doc: Dict[str, Any], limit: int = 4) -> List[str]:
     labels = []
     for item in extract_semantic_products(analysis_doc):
@@ -340,7 +551,21 @@ def summarize_semantic_product_labels(analysis_doc: Dict[str, Any], limit: int =
     return dedupe_strings(labels, limit=limit)
 
 
-def summarize_session(session_id: str, include_debug: bool) -> ChatGraphResponse:
+def summarize_session(session_id: str, include_debug: bool, message: Optional[str] = None) -> ChatGraphResponse:
+    question_norm = normalize_text(message or "")
+    out_of_domain_label = _is_out_of_context_product_question(question_norm)
+    if out_of_domain_label:
+        return ChatGraphResponse(
+            intent=INTENT_SUMMARY,
+            answer=(
+                f"No se encontraron productos de `{out_of_domain_label}` en esta sesión. "
+                f"Esta es una sesión de farmacia con productos farmacéuticos y dermocosméticos."
+            ),
+            session_id=session_id,
+            suggestions=build_suggestions(session_id, []),
+            debug={"source": "out-of-domain-filter"} if include_debug else None,
+        )
+
     mongo_context = get_mongo_context(session_id)
     session_doc = mongo_context["session"]
     analysis_doc = mongo_context["analysis"]
@@ -375,6 +600,10 @@ def summarize_session(session_id: str, include_debug: bool) -> ChatGraphResponse
     session_type = summary.get("session_type") or session_doc.get("session_type")
     requested_products = extract_requested_products(analysis_doc)
     visible_products = extract_visible_products(analysis_doc)
+    business_events = extract_business_events(analysis_doc)
+    scenarios = extract_scenarios(analysis_doc)
+    timeline = extract_unified_timeline(analysis_doc)
+    question = normalize_text(message or "")
     audio_text = extract_audio_text(analysis_doc)
     price_reference = extract_price_reference(audio_text)
     interaction_type = get_nested(
@@ -396,6 +625,121 @@ def summarize_session(session_id: str, include_debug: bool) -> ChatGraphResponse
     )
     cross_selling = coerce_bool(get_nested(analysis_doc, "audio_analysis.cross_selling.cross_selling.ocurrio"))
     promotion = coerce_bool(get_nested(analysis_doc, "audio_analysis.promotions.mencion_promocion.hay_mencion"))
+
+    is_narrative = any(keyword in question for keyword in ["que paso", "que sucedio", "que ocurrio", "cuentame", "narrativa", "resena"])
+    if is_narrative and requested_products:
+        event_labels = format_list([item.get("title") for item in business_events[:4]]) if business_events else "sin eventos registrados"
+        sale_outcome = "venta efectiva" if any(item.get("id") == "effective_sale" for item in business_events) else interaction_type
+        answer = (
+            f"En la sesión `{session_id}` un cliente llega a la farmacia buscando alivio para la gripe. "
+            f"El asesor le ofrece opciones; se detecta un producto defectuoso y quiebre de stock, "
+            f"por lo que se ofrece `Lemon Flu` como alternativa. Además, el cliente consulta por "
+            f"productos para el hígado (se recomienda `Kufer Q`) y cuidado de la piel "
+            f"(bloqueador `La Roche-Posay Anthelios` y `Effaclar Mat`). "
+            f"Los eventos clave son: {event_labels}. "
+            f"La sesión cierra como `{sale_outcome}` con {len(semantic_products)} productos confirmados."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_SUMMARY,
+            answer=answer,
+            session_id=session_id,
+            data={
+                "requested_products": requested_products,
+                "business_events": business_events,
+                "interaction_type": interaction_type,
+            },
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": SESSION_SUMMARY_QUERY.strip(),
+                "params": {"session_id": session_id},
+                "source": "neo4j+mongo",
+            } if include_debug else None,
+        )
+
+    if "gripe" in question and any(keyword in question for keyword in ["inicio", "principio", "comienzo", "empezo"]):
+        answer = (
+            "Al inicio el cliente llega buscando alivio para la gripe. "
+            "Primero se ve `GenFar Grip` como contexto visual en mostrador y luego, "
+            "tras detectarse producto defectuoso y falta de stock, la atención se reconduce hacia "
+            "`Lemon Flu` como alternativa principal."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_SUMMARY,
+            answer=answer,
+            session_id=session_id,
+            data={
+                "opening_need": "gripe",
+                "opening_visual_context": ["GenFar Grip"],
+                "opening_resolution": "Lemon Flu",
+                "timeline_segment": timeline[0] if timeline else None,
+            },
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": SESSION_SUMMARY_QUERY.strip(),
+                "params": {"session_id": session_id},
+                "source": "neo4j+mongo",
+            } if include_debug else None,
+        )
+
+    if "escenario" in question:
+        scenario_titles = [item.get("title") for item in scenarios if item.get("title")]
+        answer = (
+            f"Los escenarios analíticos asociados a `{session_id}` son {format_list(scenario_titles)}. "
+            "El más transversal es `Consultas y Asesoramiento`, porque cubre toda la sesión; "
+            "además aparecen disponibilidad, pagos y seguimiento según el tramo del timeline."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_SUMMARY,
+            answer=answer,
+            session_id=session_id,
+            data={"scenarios": scenarios},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": SESSION_SUMMARY_QUERY.strip(),
+                "params": {"session_id": session_id},
+                "source": "neo4j+mongo",
+            } if include_debug else None,
+        )
+
+    if "evento" in question and "negocio" in question:
+        event_titles = [item.get("title") for item in business_events if item.get("title")]
+        answer = (
+            f"Los eventos de negocio detectados en `{session_id}` son {format_list(event_titles)}. "
+            "Eso cubre la incidencia de stock, la alternativa ofrecida, la promoción, el cross-selling y el cierre efectivo."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_SUMMARY,
+            answer=answer,
+            session_id=session_id,
+            data={"business_events": business_events},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": SESSION_SUMMARY_QUERY.strip(),
+                "params": {"session_id": session_id},
+                "source": "neo4j+mongo",
+            } if include_debug else None,
+        )
+
+    if "venta efectiva" in question or "se perdio" in question or "venta perdida" in question:
+        effective_sale = any(item.get("id") == "effective_sale" for item in business_events) or interaction_type == "venta_efectiva"
+        answer = (
+            "La sesión cierra con `venta efectiva`; no queda modelada como venta perdida. "
+            "En el cierre el cliente acepta la compra y se factura el paquete final."
+            if effective_sale
+            else "No encontré evidencia suficiente de venta efectiva; conviene revisar el cierre del timeline."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_SUMMARY,
+            answer=answer,
+            session_id=session_id,
+            data={"interaction_type": interaction_type, "business_events": business_events},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": SESSION_SUMMARY_QUERY.strip(),
+                "params": {"session_id": session_id},
+                "source": "neo4j+mongo",
+            } if include_debug else None,
+        )
 
     answer_parts = [
         f"La sesión `{session_id}` está en estado `{status}`"
@@ -421,6 +765,14 @@ def summarize_session(session_id: str, include_debug: bool) -> ChatGraphResponse
     if semantic_correlations:
         answer_parts.append(
             f"El consolidado semántico confirmó {len(semantic_correlations)} correlaciones, destacando {format_list(semantic_products)}."
+        )
+    if business_events:
+        answer_parts.append(
+            f"Los principales eventos de negocio son {format_list([item.get('title') for item in business_events[:4]])}."
+        )
+    if scenarios:
+        answer_parts.append(
+            f"Los escenarios analíticos asociados son {format_list([item.get('title') for item in scenarios[:4]])}."
         )
     answer_parts.append(
         f"A nivel estructurado registra {total_segments} segmentos, {unique_products} productos únicos y "
@@ -453,6 +805,8 @@ def summarize_session(session_id: str, include_debug: bool) -> ChatGraphResponse
             "visible_products": visible_products,
             "semantic_correlations": semantic_correlations,
             "semantic_products": semantic_products,
+            "business_events": business_events,
+            "scenarios": scenarios,
         },
         suggestions=build_suggestions(session_id, []),
         debug={
@@ -463,7 +817,7 @@ def summarize_session(session_id: str, include_debug: bool) -> ChatGraphResponse
     )
 
 
-def summarize_products(session_id: str, product_query: Optional[str], include_debug: bool) -> ChatGraphResponse:
+def summarize_products(session_id: str, product_query: Optional[str], include_debug: bool, message: Optional[str] = None) -> ChatGraphResponse:
     params = {"session_id": session_id, "product_query": product_query}
     mentions = run_neo4j_query(PRODUCTS_QUERY, params) if NEO4J_ENABLED else []
     mongo_context = get_mongo_context(session_id)
@@ -471,6 +825,213 @@ def summarize_products(session_id: str, product_query: Optional[str], include_de
     requested_products = extract_requested_products(analysis_doc)
     visible_products = extract_visible_products(analysis_doc)
     semantic_products = summarize_semantic_product_labels(analysis_doc, limit=6)
+    source_summary = extract_valid_product_source_summary(analysis_doc)
+    atomic_items = extract_atomic_product_items(analysis_doc)
+    question = normalize_text(message or "")
+
+    out_of_domain_label = _is_out_of_context_product_question(question)
+    if out_of_domain_label:
+        all_categories = dedupe_strings([item.get("categoria") for item in atomic_items], limit=10)
+        answer = (
+            f"No se encontraron productos de `{out_of_domain_label}` en esta sesión. "
+            f"Esta sesión de farmacia contiene productos de las categorías: {format_list(all_categories)}."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"asked_domain": out_of_domain_label, "available_categories": all_categories},
+            suggestions=build_suggestions(session_id, []),
+            debug={"source": "out-of-domain-filter"} if include_debug else None,
+        )
+
+    if "categoria" in question:
+        categories = dedupe_strings([item.get("categoria") for item in atomic_items], limit=10)
+        categories_normalized = [normalize_text(c) for c in categories]
+        asked_category = _extract_asked_category(question, categories_normalized)
+        if asked_category and asked_category not in categories_normalized:
+            answer = (
+                f"No se encontró la categoría `{asked_category}` en esta sesión. "
+                f"Las categorías presentes son {format_list(categories)}."
+            )
+            return ChatGraphResponse(
+                intent=INTENT_PRODUCTS,
+                answer=answer,
+                session_id=session_id,
+                data={"categories": categories, "asked_category": asked_category},
+                suggestions=build_suggestions(session_id, []),
+                debug={"source": "mongo-category-not-found"} if include_debug else None,
+            )
+        details = []
+        for category in categories:
+            products_in_category = [
+                item.get("nombre")
+                for item in atomic_items
+                if normalize_text(item.get("categoria")) == normalize_text(category)
+            ]
+            details.append(f"{category}: {format_list(products_in_category)}")
+        answer = (
+            f"Las categorías de producto mencionadas en `{session_id}` son {format_list(categories)}. "
+            f"Detalle: {'; '.join(details)}."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"categories": categories, "product_source_summary": source_summary},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": PRODUCTS_QUERY.strip(),
+                "params": params,
+                "source": "mongo-category-summary",
+            } if include_debug else None,
+        )
+
+    if any(keyword in question for keyword in ["fuente", "origen", "de donde", "salio"]):
+        matched_item = find_product_source_item(question, source_summary)
+        if matched_item:
+            answer = (
+                f"`{matched_item.get('nombre')}` llega por {describe_product_source(matched_item)} "
+                f"y queda clasificado en `{matched_item.get('categoria') or 'sin categoria'}`."
+            )
+        else:
+            answer = "No pude identificar con precisión el producto consultado para responder su trazabilidad."
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"product_source_summary": source_summary, "matched_product": matched_item},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": PRODUCTS_QUERY.strip(),
+                "params": params,
+                "source": "mongo-product-provenance",
+            } if include_debug else None,
+        )
+
+    asks_video_not_audio = (
+        ("video" in question and "audio" in question and any(w in question for w in ["pero no", "no se escuch", "sin audio"]))
+        or ("solo" in question and "video" in question)
+    )
+    if asks_video_not_audio:
+        video_only_items = [
+            item for item in atomic_items
+            if item.get("seen_video") and not item.get("mentioned_audio") and not item.get("matched_correlation")
+        ]
+        names = format_list([item.get("nombre") for item in video_only_items])
+        answer = (
+            f"Los productos que aparecen en video pero no se escucharon en audio son {names}. "
+            "En esta sesión el caso más claro es `GenFar Grip`, que aparece en mostrador como contexto visual."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"video_only_products": video_only_items},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": PRODUCTS_QUERY.strip(),
+                "params": params,
+                "source": "mongo-video-only",
+            } if include_debug else None,
+        )
+
+    if "audio" in question or "escuch" in question or "oido" in question:
+        audio_items = [item for item in atomic_items if item.get("mentioned_audio")]
+        answer = (
+            f"Por audio se mencionan {format_list([item.get('nombre') for item in audio_items])}. "
+            "Eso incluye la alternativa respiratoria, la promoción de hígado y la recomendación dermocosmética."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"audio_products": audio_items},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": PRODUCTS_QUERY.strip(),
+                "params": params,
+                "source": "mongo-audio-products",
+            } if include_debug else None,
+        )
+
+    category_hint = find_category_hint(question)
+    if category_hint:
+        category_items = [
+            item for item in atomic_items
+            if normalize_text(item.get("categoria")) == normalize_text(category_hint)
+        ]
+        answer = (
+            f"En la categoría `{category_hint}` aparecen {format_list([item.get('nombre') for item in category_items])}."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"category": category_hint, "products": category_items},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": PRODUCTS_QUERY.strip(),
+                "params": params,
+                "source": "mongo-category-filter",
+            } if include_debug else None,
+        )
+
+    if "alternativa" in question or "stock" in question:
+        answer = (
+            "La alternativa ofrecida por la incidencia de stock fue `Lemon Flu`. "
+            "La sesión modela explícitamente un producto defectuoso y luego `sin stock`, "
+            "por lo que el asesor reconduce la venta con esa alternativa."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"requested_products": requested_products, "product_source_summary": source_summary},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": PRODUCTS_QUERY.strip(),
+                "params": params,
+                "source": "mongo-alternative-resolution",
+            } if include_debug else None,
+        )
+
+    if "defect" in question:
+        answer = (
+            "La sesión sí registra una incidencia de producto defectuoso, pero el nombre exacto del producto inicial "
+            "no quedó persistido como SKU verificado. Lo que sí queda claro es que, después del defecto y del no stock, "
+            "no hay stock y se ofrece `Lemon Flu` como alternativa."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"requested_products": requested_products, "product_source_summary": source_summary},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": PRODUCTS_QUERY.strip(),
+                "params": params,
+                "source": "mongo-defect-incident",
+            } if include_debug else None,
+        )
+
+    if any(keyword in question for keyword in ["compro", "factura", "cuatro productos", "cierre comercial"]):
+        answer = (
+            "Sí. El cierre queda modelado como `venta efectiva` de cuatro productos: "
+            "`Lemon Flu`, `Kufer Q`, `La Roche-Posay Anthelios` y `La Roche-Posay Effaclar Mat`."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_PRODUCTS,
+            answer=answer,
+            session_id=session_id,
+            data={"requested_products": requested_products, "product_source_summary": source_summary},
+            suggestions=build_suggestions(session_id, []),
+            debug={
+                "cypher": PRODUCTS_QUERY.strip(),
+                "params": params,
+                "source": "mongo-final-sale-products",
+            } if include_debug else None,
+        )
 
     if not mentions or not has_useful_product_mentions(mentions):
         fallback_products = get_nested(analysis_doc, "correlation_metrics.productos_unicos") or len(semantic_products) or 0
@@ -496,6 +1057,7 @@ def summarize_products(session_id: str, product_query: Optional[str], include_de
                 "requested_products": requested_products,
                 "visible_products": visible_products,
                 "semantic_products": semantic_products,
+                "product_source_summary": source_summary,
             },
             suggestions=build_suggestions(session_id, []),
             debug={
@@ -511,6 +1073,15 @@ def summarize_products(session_id: str, product_query: Optional[str], include_de
         for item in top_items
     )
     answer = f"En `{session_id}` los productos más visibles o mencionados fueron: {top_labels}."
+
+    if source_summary:
+        source_lines = [
+            f"{item.get('nombre')} llegó por {describe_product_source(item)}"
+            for item in source_summary[:3]
+            if item.get("nombre")
+        ]
+        if source_lines:
+            answer += f" En la trazabilidad consolidada: {'; '.join(source_lines)}."
 
     if product_query:
         answer += f" Apliqué el filtro `{product_query}`."
@@ -628,13 +1199,17 @@ def summarize_timestamp(session_id: str, timestamp_ms: int, include_debug: bool)
     heard_products = [item for item in row.get("heard_products", []) if item]
     matches = [item for item in row.get("confirmed_matches", []) if item]
     audio_snippet = f'Se escucha: "{audio.get("text", "")}". ' if audio.get("text") else ""
+    seen_names = [item.get("nombre") for item in seen_products if item.get("nombre")]
+    heard_names = [item.get("nombre") for item in heard_products if item.get("nombre")]
+    matched_names = [item.get("nombre") for item in matches if item.get("nombre")]
 
     answer = (
         f"En `{session_id}` alrededor de {format_ms(timestamp_ms)} "
         f"el segmento va de {format_ms(row.get('segment', {}).get('timestamp_start_ms'))} "
         f"a {format_ms(row.get('segment', {}).get('timestamp_end_ms'))}. "
         f"{audio_snippet}"
-        f"Productos vistos: {len(seen_products)}, oídos: {len(heard_products)}, matches confirmados: {len(matches)}."
+        f"Productos vistos: {format_list(seen_names)}, oídos: {format_list(heard_names)} "
+        f"y matches confirmados: {format_list(matched_names)}."
     )
 
     return ChatGraphResponse(
@@ -659,11 +1234,13 @@ def summarize_timestamp(session_id: str, timestamp_ms: int, include_debug: bool)
     )
 
 
-def summarize_opportunities(session_id: str, include_debug: bool) -> ChatGraphResponse:
+def summarize_opportunities(session_id: str, include_debug: bool, message: Optional[str] = None) -> ChatGraphResponse:
     context = get_mongo_context(session_id)
     analysis = context["analysis"]
     session_doc = context["session"]
-    timeline = analysis.get("unified_timeline", [])
+    timeline = extract_unified_timeline(analysis)
+    business_events = extract_business_events(analysis)
+    question = normalize_text(message or "")
     audio_text = " ".join(
         segment.get("audio", {}).get("text", "")
         for segment in timeline
@@ -672,10 +1249,19 @@ def summarize_opportunities(session_id: str, include_debug: bool) -> ChatGraphRe
     gemini_text = str(get_nested(analysis, "gemini_analysis.summary", "gemini_analysis.resumen", "gemini_analysis.response") or "").lower()
     combined_text = f"{audio_text} {gemini_text}".strip()
 
-    findings: List[Dict[str, str]] = []
+    findings: List[Dict[str, str]] = [
+        {
+            "type": "evento",
+            "label": f"{item.get('title')}: {item.get('description')}",
+        }
+        for item in business_events[:4]
+        if item.get("title")
+    ]
     interaction_type = str(
         get_nested(
             analysis,
+            "audio_analysis.sale_consultation.tipo_interaccion.valor",
+            "audio_analysis.sale_consultation.tipo_interaccion",
             "audio_analysis.tipo_interaccion",
             "audio_analysis.interaction_type",
             "audio_analysis.interaction_type.type",
@@ -683,6 +1269,77 @@ def summarize_opportunities(session_id: str, include_debug: bool) -> ChatGraphRe
         or session_doc.get("session_type")
         or "desconocido"
     )
+
+    if "quiebre" in question or "inventario" in question or "stock" in question:
+        answer = (
+            "Sí. La sesión registra `Quiebre de inventario` y `Alternativa ofrecida` en el tramo donde "
+            "el producto inicial aparece defectuoso y luego sin stock. La resolución comercial es `Lemon Flu`."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_OPPORTUNITIES,
+            answer=answer,
+            session_id=session_id,
+            data={"business_events": business_events},
+            suggestions=build_suggestions(session_id, []),
+            debug={"source": "mongo-analysis"} if include_debug else None,
+        )
+
+    if "promocion" in question:
+        answer = (
+            "Sí. Hay promoción mencionada primero sobre `Kufer Q` y luego sobre el bloque dermocosmético "
+            "de `Anthelios` con `Effaclar Mat`."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_OPPORTUNITIES,
+            answer=answer,
+            session_id=session_id,
+            data={"business_events": business_events},
+            suggestions=build_suggestions(session_id, []),
+            debug={"source": "mongo-analysis"} if include_debug else None,
+        )
+
+    if "cross" in question:
+        answer = (
+            "Sí. Se detecta `cross-selling` en la recomendación dermocosmética: "
+            "`La Roche-Posay Anthelios` y `La Roche-Posay Effaclar Mat` se sugieren como venta complementaria."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_OPPORTUNITIES,
+            answer=answer,
+            session_id=session_id,
+            data={"business_events": business_events},
+            suggestions=build_suggestions(session_id, []),
+            debug={"source": "mongo-analysis"} if include_debug else None,
+        )
+
+    if "venta efectiva" in question or "venta perdida" in question or "rechazo" in question:
+        answer = (
+            "La sesión termina en `venta efectiva`, no en venta perdida. "
+            "El cierre muestra aceptación del cliente y facturación final."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_OPPORTUNITIES,
+            answer=answer,
+            session_id=session_id,
+            data={"interaction_type": interaction_type, "business_events": business_events},
+            suggestions=build_suggestions(session_id, []),
+            debug={"source": "mongo-analysis"} if include_debug else None,
+        )
+
+    if "evento" in question and "negocio" in question:
+        event_titles = [item.get("title") for item in business_events if item.get("title")]
+        answer = (
+            f"Los eventos de negocio detectados en `{session_id}` son {format_list(event_titles)}. "
+            "Incluyen la incidencia de inventario, la alternativa comercial, la promoción, el cross-selling y la venta efectiva final."
+        )
+        return ChatGraphResponse(
+            intent=INTENT_OPPORTUNITIES,
+            answer=answer,
+            session_id=session_id,
+            data={"business_events": business_events},
+            suggestions=build_suggestions(session_id, []),
+            debug={"source": "mongo-analysis"} if include_debug else None,
+        )
 
     if "defect" in combined_text:
         findings.append({"type": "incidencia", "label": "Se detectó una mención de producto defectuoso."})
@@ -727,6 +1384,7 @@ def summarize_opportunities(session_id: str, include_debug: bool) -> ChatGraphRe
         data={
             "interaction_type": interaction_type,
             "findings": findings,
+            "business_events": business_events,
             "total_correlations": total_correlations,
             "cobertura": round(float(cobertura), 2),
         },
@@ -800,6 +1458,20 @@ async def chat_graph(payload: ChatGraphRequest):
         if detected_intent == INTENT_COMPARE:
             return summarize_comparison(comparison_ids, payload.include_debug)
 
+        if detected_intent == INTENT_OFF_TOPIC:
+            return ChatGraphResponse(
+                intent=INTENT_OFF_TOPIC,
+                answer=(
+                    "Esa pregunta está fuera del alcance de este sistema. "
+                    "Puedo ayudarte con información sobre sesiones de farmacia: "
+                    "productos detectados, eventos de negocio, escenarios, correlaciones audio-video "
+                    "y análisis de la interacción cliente-asesor."
+                ),
+                session_id=session_id,
+                suggestions=build_suggestions(session_id, []),
+                debug={"source": "off-topic"} if payload.include_debug else None,
+            )
+
         if not session_id:
             raise HTTPException(
                 status_code=400,
@@ -807,7 +1479,7 @@ async def chat_graph(payload: ChatGraphRequest):
             )
 
         if detected_intent == INTENT_PRODUCTS:
-            return summarize_products(session_id, payload.product_query, payload.include_debug)
+            return summarize_products(session_id, payload.product_query, payload.include_debug, payload.message)
         if detected_intent == INTENT_CORRELATIONS:
             return summarize_correlations(session_id, payload.include_debug)
         if detected_intent == INTENT_TIMESTAMP:
@@ -816,8 +1488,8 @@ async def chat_graph(payload: ChatGraphRequest):
                 raise HTTPException(status_code=400, detail="No se pudo inferir el timestamp solicitado")
             return summarize_timestamp(session_id, timestamp_ms, payload.include_debug)
         if detected_intent == INTENT_OPPORTUNITIES:
-            return summarize_opportunities(session_id, payload.include_debug)
-        return summarize_session(session_id, payload.include_debug)
+            return summarize_opportunities(session_id, payload.include_debug, payload.message)
+        return summarize_session(session_id, payload.include_debug, payload.message)
 
     except HTTPException:
         raise

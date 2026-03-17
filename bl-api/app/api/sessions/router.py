@@ -98,6 +98,10 @@ class SessionResultsResponse(BaseModel):
     neo4j_persist_stats: Optional[dict] = None
     video_pipeline_metrics: Optional[dict] = None
     gemini_analysis: Optional[Any] = None
+    product_source_summary: Optional[list] = None
+    business_events: Optional[list] = None
+    scenarios: Optional[list] = None
+    scenario_summary: Optional[dict] = None
 
 
 class SessionListItem(BaseModel):
@@ -606,6 +610,10 @@ async def get_session_results(session_id: str):
             neo4j_persist_stats=analysis.get("neo4j_persist_stats") if analysis else None,
             video_pipeline_metrics=analysis.get("video_pipeline_metrics") if analysis else None,
             gemini_analysis=analysis.get("gemini_analysis") if analysis else None,
+            product_source_summary=(analysis.get("product_source_summary") or analysis.get("final_analysis", {}).get("product_source_summary")) if analysis else None,
+            business_events=(analysis.get("business_events") or analysis.get("final_analysis", {}).get("business_events")) if analysis else None,
+            scenarios=(analysis.get("scenarios") or analysis.get("final_analysis", {}).get("scenarios")) if analysis else None,
+            scenario_summary=analysis.get("final_analysis", {}).get("scenario_summary") if analysis else None,
         )
 
     except HTTPException:

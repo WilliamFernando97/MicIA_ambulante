@@ -43,6 +43,10 @@ class SessionSummary(BaseModel):
     correlation_segments: int = 0
     unique_products: int = 0
     cobertura: float = 0.0
+    business_event_count: int = 0
+    scenario_count: int = 0
+    business_event_ids: List[str] = []
+    scenario_ids: List[str] = []
 
 
 class TimestampQueryResult(BaseModel):
@@ -55,6 +59,9 @@ class TimestampQueryResult(BaseModel):
     seen_products: List[dict] = []
     heard_products: List[dict] = []
     confirmed_matches: List[dict] = []
+    product_evidence: List[dict] = []
+    business_events: List[dict] = []
+    scenarios: List[dict] = []
 
 
 class ProductMention(BaseModel):
@@ -66,6 +73,7 @@ class ProductMention(BaseModel):
     nombre: str
     interaction_type: str = "SEEN"
     audio_text: Optional[str] = None
+    sources: List[str] = []
 
 
 class CorrelationRecord(BaseModel):
@@ -219,14 +227,31 @@ async def get_session_summary_from_graph(session_id: str):
     query = """
     MATCH (s:Session {session_id: $session_id})
     OPTIONAL MATCH (s)-[:AT_LOCATION]->(l:Location)
-    OPTIONAL MATCH (s)-[:HAS_SEGMENT]->(seg:TimelineSegment)
-    WITH s, l, count(seg) as total_segments,
-         sum(CASE WHEN seg.has_audio THEN 1 ELSE 0 END) as audio_segments,
-         sum(CASE WHEN seg.has_video THEN 1 ELSE 0 END) as video_segments,
-         sum(CASE WHEN seg.has_correlation THEN 1 ELSE 0 END) as correlation_segments
-    OPTIONAL MATCH (s)-[:TOTAL_PRODUCTS]->(p:Product)
-    WITH s, l, total_segments, audio_segments, video_segments, correlation_segments,
-         count(DISTINCT p) as unique_products
+    CALL {
+        WITH s
+        OPTIONAL MATCH (s)-[:HAS_SEGMENT]->(seg:TimelineSegment)
+        RETURN count(seg) as total_segments,
+               sum(CASE WHEN seg.has_audio THEN 1 ELSE 0 END) as audio_segments,
+               sum(CASE WHEN seg.has_video THEN 1 ELSE 0 END) as video_segments,
+               sum(CASE WHEN seg.has_correlation THEN 1 ELSE 0 END) as correlation_segments
+    }
+    CALL {
+        WITH s
+        OPTIONAL MATCH (s)-[:TOTAL_PRODUCTS]->(p:Product)
+        RETURN count(DISTINCT p) as unique_products
+    }
+    CALL {
+        WITH s
+        OPTIONAL MATCH (s)-[:HAS_BUSINESS_EVENT]->(e:BusinessEvent)
+        RETURN count(DISTINCT e) as business_event_count,
+               collect(DISTINCT e.event_type)[0..8] as business_event_ids
+    }
+    CALL {
+        WITH s
+        OPTIONAL MATCH (s)-[:HAS_SCENARIO]->(sc:Scenario)
+        RETURN count(DISTINCT sc) as scenario_count,
+               collect(DISTINCT sc.id)[0..8] as scenario_ids
+    }
     RETURN s.session_id as session_id,
            l.id as location,
            s.session_type as session_type,
@@ -237,7 +262,11 @@ async def get_session_summary_from_graph(session_id: str):
            video_segments,
            correlation_segments,
            unique_products,
-           s.cobertura_audio_video as cobertura
+           s.cobertura_audio_video as cobertura,
+           business_event_count,
+           scenario_count,
+           business_event_ids,
+           scenario_ids
     """
     
     result = run_neo4j_query(query, {"session_id": session_id})
@@ -259,6 +288,10 @@ async def get_session_summary_from_graph(session_id: str):
         correlation_segments=data.get("correlation_segments", 0),
         unique_products=data.get("unique_products", 0),
         cobertura=float(data.get("cobertura") or 0),
+        business_event_count=data.get("business_event_count", 0),
+        scenario_count=data.get("scenario_count", 0),
+        business_event_ids=data.get("business_event_ids", []),
+        scenario_ids=data.get("scenario_ids", []),
     )
 
 
@@ -360,8 +393,15 @@ async def query_at_timestamp(
     WHERE seg.timestamp_start_ms <= $timestamp_ms AND seg.timestamp_end_ms >= $timestamp_ms
     OPTIONAL MATCH (seg)-[:HAS_AUDIO]->(audio:AudioSegment)
     OPTIONAL MATCH (seg)-[:SEEN]->(seen_p:Product)
+    WHERE coalesce(seen_p.sku, '') <> ''
     OPTIONAL MATCH (seg)-[:HEARD]->(heard_p:Product)
+    WHERE coalesce(heard_p.sku, '') <> ''
     OPTIONAL MATCH (seg)-[mc:MATCH_CONFIRMED]->(match_p:Product)
+    WHERE coalesce(match_p.sku, '') <> ''
+    OPTIONAL MATCH (seg)-[pe:PRODUCT_EVIDENCE]->(evidence_p:Product)
+    WHERE coalesce(evidence_p.sku, '') <> ''
+    OPTIONAL MATCH (seg)-[:TRIGGERED_EVENT]->(evt:BusinessEvent)
+    OPTIONAL MATCH (seg)-[sc_rel:IN_SCENARIO]->(sc:Scenario)
     RETURN seg {
         .segment_id,
         .timestamp_start_ms,
@@ -374,7 +414,26 @@ async def query_at_timestamp(
     audio {.text, .speaker, .word_count} as audio,
     collect(DISTINCT seen_p {.sku, .nombre}) as seen_products,
     collect(DISTINCT heard_p {.sku, .nombre}) as heard_products,
-    collect(DISTINCT {sku: match_p.sku, nombre: match_p.nombre, match_type: mc.match_type, confidence: mc.confidence}) as confirmed_matches
+    collect(DISTINCT {sku: match_p.sku, nombre: match_p.nombre, match_type: mc.match_type, confidence: mc.confidence}) as confirmed_matches,
+    collect(DISTINCT {
+        sku: evidence_p.sku,
+        nombre: evidence_p.nombre,
+        sources: pe.sources,
+        mentioned_audio: pe.mentioned_audio,
+        seen_video: pe.seen_video,
+        matched_correlation: pe.matched_correlation
+    }) as product_evidence,
+    collect(DISTINCT {
+        id: evt.id,
+        event_type: evt.event_type,
+        title: evt.title,
+        confidence: evt.confidence
+    }) as business_events,
+    collect(DISTINCT {
+        id: sc.id,
+        title: sc.title,
+        note: sc_rel.note
+    }) as scenarios
     LIMIT 1
     """
     
@@ -401,6 +460,9 @@ async def query_at_timestamp(
         seen_products=data.get("seen_products", []),
         heard_products=data.get("heard_products", []),
         confirmed_matches=data.get("confirmed_matches", []),
+        product_evidence=data.get("product_evidence", []),
+        business_events=data.get("business_events", []),
+        scenarios=data.get("scenarios", []),
     )
 
 
@@ -439,15 +501,17 @@ async def get_products_from_graph(
     
     query = f"""
     MATCH (s:Session)-[:HAS_SEGMENT]->(seg:TimelineSegment)-[r:SEEN|HEARD|MATCH_CONFIRMED]->(p:Product)
-    WHERE {where_clause}
+    WHERE {where_clause} AND coalesce(p.sku, '') <> ''
     OPTIONAL MATCH (seg)-[:HAS_AUDIO]->(audio:AudioSegment)
+    OPTIONAL MATCH (seg)-[pe:PRODUCT_EVIDENCE]->(p)
     RETURN seg.segment_id as segment_id,
            seg.timestamp_start_ms as start_ms,
            seg.timestamp_end_ms as end_ms,
            type(r) as interaction_type,
            p.sku as sku,
            p.nombre as nombre,
-           audio.text as audio_text
+           audio.text as audio_text,
+           coalesce(pe.sources, []) as sources
     ORDER BY seg.timestamp_start_ms
     """
     
@@ -465,6 +529,7 @@ async def get_products_from_graph(
                 nombre=r.get("nombre", ""),
                 interaction_type=r.get("interaction_type", "SEEN"),
                 audio_text=r.get("audio_text"),
+                sources=r.get("sources", []),
             ).dict()
             for r in result
         ]
@@ -514,6 +579,56 @@ async def get_correlations_from_graph(session_id: str):
             ).dict()
             for r in result
         ]
+    }
+
+
+@router.get("/sessions/{session_id}/events")
+async def get_events_from_graph(session_id: str):
+    if not NEO4J_ENABLED:
+        raise HTTPException(status_code=503, detail="Neo4j is disabled")
+
+    query = """
+    MATCH (s:Session {session_id: $session_id})-[:HAS_BUSINESS_EVENT]->(evt:BusinessEvent)
+    OPTIONAL MATCH (seg:TimelineSegment)-[:TRIGGERED_EVENT]->(evt)
+    RETURN evt.id as id,
+           evt.event_type as event_type,
+           evt.title as title,
+           evt.description as description,
+           evt.confidence as confidence,
+           evt.related_products as related_products,
+           collect(DISTINCT seg.segment_id) as segments
+    ORDER BY evt.title ASC
+    """
+
+    result = run_neo4j_query(query, {"session_id": session_id})
+    return {
+        "session_id": session_id,
+        "total_events": len(result),
+        "events": result,
+    }
+
+
+@router.get("/sessions/{session_id}/scenarios")
+async def get_scenarios_from_graph(session_id: str):
+    if not NEO4J_ENABLED:
+        raise HTTPException(status_code=503, detail="Neo4j is disabled")
+
+    query = """
+    MATCH (s:Session {session_id: $session_id})-[:HAS_SCENARIO]->(sc:Scenario)
+    OPTIONAL MATCH (seg:TimelineSegment)-[rel:IN_SCENARIO]->(sc)
+    RETURN sc.id as id,
+           sc.title as title,
+           sc.description as description,
+           collect(DISTINCT seg.segment_id) as segments,
+           collect(DISTINCT rel.note) as notes
+    ORDER BY sc.title ASC
+    """
+
+    result = run_neo4j_query(query, {"session_id": session_id})
+    return {
+        "session_id": session_id,
+        "total_scenarios": len(result),
+        "scenarios": result,
     }
 
 

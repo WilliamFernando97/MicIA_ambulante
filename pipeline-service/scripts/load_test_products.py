@@ -15,6 +15,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 PRODUCTS = [
+    {"sku": "SKU-GFG-040", "nombre": "GENFAR GRIP SOBRES", "categoria": "ALIVIO RESPIRATORIO", "subcategoria": "ANTIGRIPALES", "marca": "GENFAR", "precio": 0.0, "descripcion": "GenFar Grip en sobres para alivio de gripe, resfriado y malestar general, producto respiratorio de mostrador"},
+    {"sku": "SKU-LF-001", "nombre": "LEMON FLU SOBRES", "categoria": "ALIVIO RESPIRATORIO", "subcategoria": "ANTIGRIPALES", "marca": "LEMON FLU", "precio": 0.0, "descripcion": "Lemon Flu en sobres para alivio de gripe, resfriado y sintomas nocturnos, alternativa respiratoria en farmacia"},
     {"sku": "69065", "nombre": "PROT-SOLAR ANTHELIOS UVMUNE 400 FLUIDE INVISIBLE SPF50x50ML", "categoria": "DERMOCOSMETICOS", "subcategoria": "PROTECTORES Y BLOQUEADORES SOLARES", "marca": "LA ROCHE POSAY", "precio": 0.0, "descripcion": "Protector solar Anthelios UVMUNE 400 Fluide Invisible SPF50, filtros UVA UVB, crema facial, marca La Roche Posay"},
     {"sku": "69066", "nombre": "PROT-SOLAR ANTHELIOS UVMUNE 400 C-FLUID SPF50x50ML", "categoria": "DERMOCOSMETICOS", "subcategoria": "PROTECTORES Y BLOQUEADORES SOLARES", "marca": "LA ROCHE POSAY", "precio": 0.0, "descripcion": "Protector solar Anthelios UVMUNE 400 Color Fluid SPF50 con color, filtros UVA UVB, crema facial, marca La Roche Posay"},
     {"sku": "70739", "nombre": "PROT-SOLAR ANTHELIOS UVMUNE 400 F-OIL CONTROL SPF50x50ML", "categoria": "DERMOCOSMETICOS", "subcategoria": "PROTECTORES Y BLOQUEADORES SOLARES", "marca": "LA ROCHE POSAY", "precio": 0.0, "descripcion": "Protector solar Anthelios UVMUNE 400 Oil Control SPF50, control de grasa, bloqueador solar facial, marca La Roche Posay"},

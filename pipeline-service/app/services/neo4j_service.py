@@ -116,6 +116,8 @@ class Neo4jService:
             "CREATE CONSTRAINT product_sku_unique IF NOT EXISTS FOR (p:Product) REQUIRE p.sku IS UNIQUE",
             "CREATE CONSTRAINT location_id_unique IF NOT EXISTS FOR (l:Location) REQUIRE l.id IS UNIQUE",
             "CREATE CONSTRAINT category_name_unique IF NOT EXISTS FOR (c:Category) REQUIRE c.name IS UNIQUE",
+            "CREATE CONSTRAINT scenario_id_unique IF NOT EXISTS FOR (sc:Scenario) REQUIRE sc.id IS UNIQUE",
+            "CREATE CONSTRAINT business_event_id_unique IF NOT EXISTS FOR (e:BusinessEvent) REQUIRE e.id IS UNIQUE",
         ]
         for stmt in constraints:
             try:
@@ -258,6 +260,10 @@ class Neo4jService:
             "heard_relations": 0,
             "match_confirmed_relations": 0,
             "audio_segments_linked": 0,
+            "product_evidence_relations": 0,
+            "business_events_linked": 0,
+            "scenario_relations": 0,
+            "session_scenarios": 0,
         }
         
         # Primero, crear/obtener el nodo Session
@@ -323,12 +329,17 @@ class Neo4jService:
                         product_data=producto,
                     )
                     stats["seen_relations"] += 1
+
+                for evidence in segment.get("product_evidence", []) or []:
+                    if self._link_product_evidence(segment_id=segment_id, evidence=evidence):
+                        stats["product_evidence_relations"] += 1
                 
                 # 3. Relación HEARD y MATCH_CONFIRMED (desde correlación)
                 correlacion = segment.get("correlacion")
                 if correlacion:
                     # Si hay correlación, significa que hubo match
                     self._link_match_confirmed(
+                        session_id=session_id,
                         segment_id=segment_id,
                         correlacion=correlacion,
                     )
@@ -339,13 +350,32 @@ class Neo4jService:
                     if prod_audio:
                         # Asumimos que el nombre es el SKU o nombre
                         self._link_heard_product(
+                            session_id=session_id,
                             segment_id=segment_id,
                             product_name=prod_audio
                         )
                         stats["heard_relations"] += 1
+
+                for event in segment.get("business_events", []) or []:
+                    if self._link_business_event(
+                        session_id=session_id,
+                        segment_id=segment_id,
+                        event_data=event,
+                    ):
+                        stats["business_events_linked"] += 1
+
+                for scenario_id in segment.get("scenario_ids", []) or []:
+                    if self._link_scenario(
+                        session_id=session_id,
+                        segment_id=segment_id,
+                        scenario_id=scenario_id,
+                        scenario_note=segment.get("scenario_note", ""),
+                    ):
+                        stats["scenario_relations"] += 1
         
         # Crear enlaces de resumen de sesión (TOTAL_PRODUCTS)
         self._create_session_summary_links(session_id)
+        stats["session_scenarios"] = self._create_session_scenario_links(session_id)
         
         # Actualizar métricas en la sesión
         if correlation_metrics:
@@ -388,6 +418,58 @@ class Neo4jService:
         
         result = self.run_query(query, params)
         return len(result) > 0
+
+    def _link_product_evidence(
+        self,
+        segment_id: str,
+        evidence: Dict[str, Any],
+    ) -> bool:
+        nombre = evidence.get("nombre") or evidence.get("product_name") or ""
+        if not nombre:
+            return False
+
+        sku = evidence.get("sku") or ""
+        if not sku:
+            return False
+        common_params = {
+            "segment_id": segment_id,
+            "sku": sku,
+            "nombre": nombre,
+            "categoria": evidence.get("categoria", ""),
+            "marca": evidence.get("marca", ""),
+            "sources": list(evidence.get("sources") or []),
+            "mentioned_audio": bool(evidence.get("mentioned_audio")),
+            "seen_video": bool(evidence.get("seen_video")),
+            "matched_correlation": bool(evidence.get("matched_correlation")),
+            "source_count": int(evidence.get("source_count", 0) or 0),
+            "phrase_audio": evidence.get("phrase_audio"),
+            "visual_evidence": evidence.get("visual_evidence"),
+        }
+        query = """
+        MATCH (seg:TimelineSegment {segment_id: $segment_id})
+        MERGE (p:Product {sku: $sku})
+        ON CREATE SET
+            p.nombre = $nombre,
+            p.categoria = $categoria,
+            p.marca = $marca,
+            p.created_at = datetime()
+        ON MATCH SET
+            p.nombre = CASE WHEN $nombre <> '' THEN $nombre ELSE p.nombre END,
+            p.categoria = CASE WHEN $categoria <> '' THEN $categoria ELSE p.categoria END,
+            p.marca = CASE WHEN $marca <> '' THEN $marca ELSE p.marca END
+        MERGE (seg)-[r:PRODUCT_EVIDENCE]->(p)
+        SET r.sources = $sources,
+            r.mentioned_audio = $mentioned_audio,
+            r.seen_video = $seen_video,
+            r.matched_correlation = $matched_correlation,
+            r.source_count = $source_count,
+            r.phrase_audio = $phrase_audio,
+            r.visual_evidence = $visual_evidence,
+            r.updated_at = datetime()
+        RETURN elementId(p) as product_id
+        """
+        result = self.run_query(query, common_params)
+        return len(result) > 0
     
     def _link_seen_product(
         self,
@@ -398,9 +480,11 @@ class Neo4jService:
         Crea relación SEEN entre Segmento y Producto.
         También crea/conecta Categoría.
         """
-        sku = product_data.get("sku", product_data.get("name", "unknown"))
+        sku = product_data.get("sku") or ""
         nombre = product_data.get("nombre", product_data.get("name", ""))
         categoria = product_data.get("categoria", "Uncategorized")
+        if not sku:
+            return False
         
         query = """
         MATCH (seg:TimelineSegment {segment_id: $segment_id})
@@ -441,34 +525,31 @@ class Neo4jService:
 
     def _link_heard_product(
         self,
+        session_id: str,
         segment_id: str,
         product_name: str,
     ) -> bool:
         """
         Crea relación HEARD entre Segmento y Producto.
         """
-        # Nota: Aquí usamos el nombre como SKU si no tenemos más info,
-        # o buscamos por nombre si ya existe. Para simplificar, asumimos
-        # que product_name puede actuar como identificador o hacemos match por nombre.
-        
         query = """
+        MATCH (s:Session {session_id: $session_id})
         MATCH (seg:TimelineSegment {segment_id: $segment_id})
-        
-        // Intentar encontrar el producto o crearlo (placeholder)
-        MERGE (p:Product {sku: $product_name})
-        ON CREATE SET
-            p.nombre = $product_name,
-            p.created_at = datetime()
-            
+        MATCH (s)-[:IDENTIFIED_PRODUCT]->(p:Product)
+        WHERE coalesce(p.sku, '') <> ''
+          AND (
+              p.sku = $product_name
+              OR toLower(coalesce(p.nombre, '')) = toLower($product_name)
+          )
         CREATE (seg)-[:HEARD {
             source: 'audio_transcription',
             detected_at: datetime()
         }]->(p)
-        
         RETURN elementId(p) as product_id
         """
         
         params = {
+            "session_id": session_id,
             "segment_id": segment_id,
             "product_name": product_name,
         }
@@ -478,6 +559,7 @@ class Neo4jService:
 
     def _link_match_confirmed(
         self,
+        session_id: str,
         segment_id: str,
         correlacion: Dict[str, Any],
     ) -> bool:
@@ -492,8 +574,14 @@ class Neo4jService:
             return False
             
         query = """
+        MATCH (s:Session {session_id: $session_id})
         MATCH (seg:TimelineSegment {segment_id: $segment_id})
-        MATCH (p:Product {sku: $producto_ref})
+        MATCH (s)-[:IDENTIFIED_PRODUCT]->(p:Product)
+        WHERE coalesce(p.sku, '') <> ''
+          AND (
+              p.sku = $producto_ref
+              OR toLower(coalesce(p.nombre, '')) = toLower($producto_ref)
+          )
         
         CREATE (seg)-[:MATCH_CONFIRMED {
             confidence: $confianza,
@@ -507,6 +595,7 @@ class Neo4jService:
         """
         
         params = {
+            "session_id": session_id,
             "segment_id": segment_id,
             "producto_ref": producto_ref,
             "confianza": correlacion.get("confianza", "low"),
@@ -515,6 +604,89 @@ class Neo4jService:
             "video_term": correlacion.get("producto_video", ""),
         }
         
+        result = self.run_query(query, params)
+        return len(result) > 0
+
+    def _link_business_event(
+        self,
+        session_id: str,
+        segment_id: str,
+        event_data: Dict[str, Any],
+    ) -> bool:
+        event_type = event_data.get("id")
+        if not event_type:
+            return False
+        params = {
+            "session_id": session_id,
+            "segment_id": segment_id,
+            "event_id": f"{session_id}:{segment_id}:{event_type}",
+            "event_type": event_type,
+            "title": event_data.get("title", event_type),
+            "description": event_data.get("description", ""),
+            "kind": event_data.get("kind", "business"),
+            "confidence": event_data.get("confidence", "media"),
+            "note": event_data.get("note", ""),
+            "related_products": list(event_data.get("related_products") or []),
+        }
+        query = """
+        MATCH (s:Session {session_id: $session_id})
+        MATCH (seg:TimelineSegment {segment_id: $segment_id})
+        MERGE (e:BusinessEvent {id: $event_id})
+        SET e.event_type = $event_type,
+            e.title = $title,
+            e.description = $description,
+            e.kind = $kind,
+            e.confidence = $confidence,
+            e.note = $note,
+            e.related_products = $related_products,
+            e.updated_at = datetime()
+        MERGE (s)-[:HAS_BUSINESS_EVENT]->(e)
+        MERGE (seg)-[:TRIGGERED_EVENT]->(e)
+        RETURN elementId(e) as event_id
+        """
+        result = self.run_query(query, params)
+        return len(result) > 0
+
+    def _link_scenario(
+        self,
+        session_id: str,
+        segment_id: str,
+        scenario_id: str,
+        scenario_note: str = "",
+    ) -> bool:
+        if not scenario_id:
+            return False
+        query = """
+        MATCH (s:Session {session_id: $session_id})
+        MATCH (seg:TimelineSegment {segment_id: $segment_id})
+        MERGE (sc:Scenario {id: $scenario_id})
+        ON CREATE SET
+            sc.title = $title,
+            sc.description = $description,
+            sc.tone = $tone,
+            sc.impact = $impact,
+            sc.created_at = datetime()
+        ON MATCH SET
+            sc.title = $title,
+            sc.description = $description,
+            sc.tone = $tone,
+            sc.impact = $impact
+        MERGE (seg)-[r:IN_SCENARIO]->(sc)
+        SET r.note = $scenario_note,
+            r.updated_at = datetime()
+        MERGE (s)-[:HAS_SCENARIO]->(sc)
+        RETURN elementId(sc) as scenario_id
+        """
+        params = {
+            "session_id": session_id,
+            "segment_id": segment_id,
+            "scenario_id": scenario_id,
+            "title": scenario_id.replace("-", " ").title(),
+            "description": scenario_note or "Clasificación analítica derivada del timeline.",
+            "tone": "",
+            "impact": "",
+            "scenario_note": scenario_note,
+        }
         result = self.run_query(query, params)
         return len(result) > 0
     
@@ -530,6 +702,17 @@ class Neo4jService:
         MERGE (s)-[:TOTAL_PRODUCTS]->(p)
         """
         self.run_query(query, {"session_id": session_id})
+
+    def _create_session_scenario_links(self, session_id: str) -> int:
+        query = """
+        MATCH (s:Session {session_id: $session_id})-[:HAS_SEGMENT]->(seg:TimelineSegment)-[:IN_SCENARIO]->(sc:Scenario)
+        WITH s, collect(DISTINCT sc) as scenarios
+        UNWIND scenarios as scenario
+        MERGE (s)-[:HAS_SCENARIO]->(scenario)
+        RETURN count(DISTINCT scenario) as total
+        """
+        result = self.run_query(query, {"session_id": session_id})
+        return result[0].get("total", 0) if result else 0
 
     def _update_session_metrics(
         self,

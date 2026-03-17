@@ -270,9 +270,12 @@ export function ChatPanel({
       >
         <div className="chat-form">
           <input
+            type="text"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder="Pregunta sobre la sesion, los productos o las correlaciones..."
+            autoComplete="off"
+            spellCheck={false}
           />
           <button className="primary-button" type="submit" disabled={isLoading || !sessionId}>
             {isLoading ? 'Consultando...' : 'Preguntar'}

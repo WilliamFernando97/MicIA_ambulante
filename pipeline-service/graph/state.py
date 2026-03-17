@@ -169,6 +169,9 @@ class FusionPipelineState(AudioPipelineState, VideoPipelineState, total=False):
     # ANÁLISIS FINAL
     # =========================================================================
     final_analysis: Dict[str, Any]
+    product_source_summary: List[Dict[str, Any]]
+    business_events: List[Dict[str, Any]]
+    scenarios: List[Dict[str, Any]]
     
     # =========================================================================
     # TIMESTAMPING STATS (FASE 4)

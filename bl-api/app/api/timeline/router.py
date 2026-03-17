@@ -65,6 +65,11 @@ class TimelineSegment(BaseModel):
     video: dict = Field(default_factory=dict)
     gemini_context: Optional[dict] = None
     correlacion: Optional[Correlation] = None
+    product_evidence: List[dict] = Field(default_factory=list)
+    source_breakdown: dict = Field(default_factory=dict)
+    business_events: List[dict] = Field(default_factory=list)
+    scenario_ids: List[str] = Field(default_factory=list)
+    scenario_note: Optional[str] = None
 
 
 class TimelineResponse(BaseModel):
@@ -76,6 +81,8 @@ class TimelineResponse(BaseModel):
     timeline: List[TimelineSegment]
     correlation_metrics: Optional[dict] = None
     timestamping_stats: Optional[dict] = None
+    business_events: List[dict] = Field(default_factory=list)
+    scenarios: List[dict] = Field(default_factory=list)
 
 
 class CorrelationSummary(BaseModel):
@@ -157,6 +164,8 @@ async def get_session_timeline(
         unified_timeline = analysis.get("unified_timeline", [])
         correlation_metrics = analysis.get("correlation_metrics", {})
         timestamping_stats = analysis.get("timestamping_stats", {})
+        business_events = analysis.get("business_events", []) or []
+        scenarios = analysis.get("scenarios", []) or []
         
         # Procesar segmentos
         segments = []
@@ -192,6 +201,16 @@ async def get_session_timeline(
             # Correlación
             if seg.get("correlacion"):
                 segment_data["correlacion"] = seg["correlacion"]
+            if seg.get("product_evidence"):
+                segment_data["product_evidence"] = seg.get("product_evidence", [])
+            if seg.get("source_breakdown"):
+                segment_data["source_breakdown"] = seg.get("source_breakdown", {})
+            if seg.get("business_events"):
+                segment_data["business_events"] = seg.get("business_events", [])
+            if seg.get("scenario_ids"):
+                segment_data["scenario_ids"] = seg.get("scenario_ids", [])
+            if seg.get("scenario_note"):
+                segment_data["scenario_note"] = seg.get("scenario_note")
             
             segments.append(segment_data)
             total_duration += seg.get("duration_ms", 0)
@@ -204,6 +223,8 @@ async def get_session_timeline(
             timeline=segments,
             correlation_metrics=correlation_metrics,
             timestamping_stats=timestamping_stats,
+            business_events=business_events,
+            scenarios=scenarios,
         )
         
     except HTTPException:

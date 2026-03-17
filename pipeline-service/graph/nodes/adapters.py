@@ -747,6 +747,24 @@ def _normalize_timeline(unified_timeline: list) -> list:
             )
             current["video"] = video
 
+        evidence = []
+        for item in current.get("product_evidence", []) or []:
+            if not isinstance(item, dict):
+                continue
+            evidence.append(
+                {
+                    **item,
+                    "nombre": item.get("nombre") or item.get("product_name") or "Producto desconocido",
+                    "sources": list(item.get("sources") or []),
+                }
+            )
+        if evidence:
+            current["product_evidence"] = evidence
+        current["source_breakdown"] = dict(current.get("source_breakdown") or {})
+        current["business_events"] = list(current.get("business_events") or [])
+        current["scenario_ids"] = list(current.get("scenario_ids") or [])
+        current["scenario_note"] = current.get("scenario_note") or ""
+
         normalized_timeline.append(current)
 
     return normalized_timeline
@@ -781,6 +799,9 @@ def _build_analysis_document(state: FusionPipelineState, persisted_at: datetime)
         "neo4j_persist_stats": state.get("neo4j_persist_stats") or {},
         "video_pipeline_metrics": video_pipeline_metrics,
         "gemini_analysis": state.get("gemini_analysis") or [],
+        "product_source_summary": state.get("product_source_summary") or [],
+        "business_events": state.get("business_events") or [],
+        "scenarios": state.get("scenarios") or [],
         "final_analysis": state.get("final_analysis") or {},
         "warnings": state.get("warnings", []),
         "errors": state.get("errors", []),
@@ -837,6 +858,9 @@ def mongo_persist_node(state: FusionPipelineState) -> Dict[str, Any]:
             # Timestamping y correlación
             "unified_timeline": state.get("unified_timeline", []),
             "correlation_metrics": state.get("correlation_metrics"),
+            "product_source_summary": state.get("product_source_summary", []),
+            "business_events": state.get("business_events", []),
+            "scenarios": state.get("scenarios", []),
             "final_analysis": state.get("final_analysis"),
             
             # Lista maestra de productos (fusión audio+video+Gemini)

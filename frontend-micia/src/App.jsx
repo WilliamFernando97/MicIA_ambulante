@@ -51,10 +51,21 @@ function App() {
     })
   }, [dashboard.sessions, searchValue, statusFilter])
 
-  const scenarioIds = useMemo(
-    () => getScenarioIdsForSession(dashboard.activeSessionId),
-    [dashboard.activeSessionId],
-  )
+  const scenarioIds = useMemo(() => {
+    const fromResults = Array.isArray(dashboard.sessionResults?.scenarios)
+      ? dashboard.sessionResults.scenarios
+          .map((scenario) => scenario?.id)
+          .filter(Boolean)
+      : []
+    const fromTimeline = (dashboard.sessionTimeline?.timeline || []).flatMap((segment) =>
+      Array.isArray(segment?.scenario_ids) ? segment.scenario_ids : [],
+    )
+    const liveIds = [...new Set([...fromResults, ...fromTimeline])]
+    if (liveIds.length) {
+      return liveIds
+    }
+    return getScenarioIdsForSession(dashboard.activeSessionId)
+  }, [dashboard.activeSessionId, dashboard.sessionResults?.scenarios, dashboard.sessionTimeline?.timeline])
 
   const relatedScenarios = useMemo(() => {
     if (!scenarioIds.length) {

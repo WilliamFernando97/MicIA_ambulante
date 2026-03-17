@@ -9,6 +9,7 @@ const state = {
     selectedSessionId: null,
     currentBundle: null,
     selectedScenarioId: "disponibilidad-busqueda",
+    chatSuggestions: [],
 };
 
 const QUESTION_LIBRARY = [
@@ -606,6 +607,8 @@ function configureChartDefaults() {
 }
 
 function bindEvents() {
+    const chatInput = document.getElementById("chatInput");
+
     document.querySelectorAll(".view-tab").forEach((button) => {
         button.addEventListener("click", () => showSection(button.dataset.section));
     });
@@ -629,7 +632,14 @@ function bindEvents() {
     document.getElementById("sessionSearch").addEventListener("keydown", (event) => {
         if (event.key === "Enter") searchSession();
     });
-    document.getElementById("chatInput").addEventListener("keydown", (event) => {
+    chatInput.disabled = false;
+    chatInput.readOnly = false;
+    chatInput.removeAttribute("readonly");
+    chatInput.removeAttribute("disabled");
+    chatInput.addEventListener("pointerdown", () => {
+        chatInput.focus();
+    });
+    chatInput.addEventListener("keydown", (event) => {
         if (event.key === "Enter") submitChatQuestion();
     });
 }
@@ -964,22 +974,15 @@ function updateSelectedSessionUI() {
 }
 
 async function loadSessionBundle(sessionId) {
-    if (DEMO_PREVIEW.bundles[sessionId]) {
-        state.currentBundle = { sessionId, ...DEMO_PREVIEW.bundles[sessionId] };
-        renderSessionBundle();
-        resetChatForSession();
-        return;
-    }
-
     setLoadingSessionState(sessionId);
     const requests = await Promise.allSettled([
-        fetchJson(`/api/sessions/${sessionId}/status`, 2500),
-        fetchJson(`/api/sessions/${sessionId}/results`, 2500),
-        fetchJson(`/api/timeline/${sessionId}?include_gemini_context=false`, 2500),
-        fetchJson(`/api/timeline/${sessionId}/metrics`, 2500),
-        fetchJson(`/api/timeline/${sessionId}/correlations`, 2500),
-        fetchJson(`/api/timeline/${sessionId}/products/summary`, 2500),
-        fetchJson(`/api/neo4j/sessions/${sessionId}/summary`, 2500),
+        fetchJson(`/api/sessions/${sessionId}/status`, 8000),
+        fetchJson(`/api/sessions/${sessionId}/results`, 8000),
+        fetchJson(`/api/timeline/${sessionId}?include_gemini_context=false`, 12000),
+        fetchJson(`/api/timeline/${sessionId}/metrics`, 8000),
+        fetchJson(`/api/timeline/${sessionId}/correlations`, 8000),
+        fetchJson(`/api/timeline/${sessionId}/products/summary`, 8000),
+        fetchJson(`/api/neo4j/sessions/${sessionId}/summary`, 10000),
     ]);
 
     state.currentBundle = {
@@ -995,8 +998,10 @@ async function loadSessionBundle(sessionId) {
     };
 
     const timeline = state.currentBundle.timeline && state.currentBundle.timeline.timeline ? state.currentBundle.timeline.timeline : [];
-    if (!timeline.length) {
-        state.currentBundle = { sessionId, ...DEMO_PREVIEW.bundles.session_1773172511153_bfwni0 };
+    if (!timeline.length && DEMO_PREVIEW.bundles[sessionId]) {
+        const demo = DEMO_PREVIEW.bundles[sessionId];
+        state.currentBundle.timeline = demo.timeline;
+        state.currentBundle.scenarioIds = state.currentBundle.scenarioIds.length ? state.currentBundle.scenarioIds : demo.scenarioIds;
     }
 
     renderSessionBundle();
@@ -1214,12 +1219,15 @@ function buildSessionHeroCopy(bundle, session) {
 
 function renderSuggestedQuestions() {
     const container = document.getElementById("suggestedQuestions");
-    container.innerHTML = QUESTION_LIBRARY.map((question) => `
+    const suggestions = state.chatSuggestions && state.chatSuggestions.length
+        ? state.chatSuggestions
+        : QUESTION_LIBRARY;
+    container.innerHTML = suggestions.map((question) => `
         <button class="question-chip" type="button" data-question="${escapeHtml(question)}">${escapeHtml(question)}</button>
     `).join("");
 
     container.querySelectorAll(".question-chip").forEach((button) => {
-        button.addEventListener("click", () => askQuestion(button.dataset.question));
+        button.addEventListener("click", () => void askQuestion(button.dataset.question));
     });
 }
 
@@ -1233,6 +1241,8 @@ function resetChatForSession() {
     seedChat();
     const bundle = state.currentBundle;
     if (!bundle) return;
+    state.chatSuggestions = [...QUESTION_LIBRARY];
+    renderSuggestedQuestions();
     appendChatMessage("assistant", `Contexto cargado para ${bundle.sessionId}. Ya puedes consultar productos, correlaciones y escenarios relacionados.`);
 }
 
@@ -1241,48 +1251,36 @@ function submitChatQuestion() {
     const question = input.value.trim();
     if (!question) return;
     input.value = "";
-    askQuestion(question);
+    void askQuestion(question);
 }
 
-function askQuestion(question) {
-    appendChatMessage("user", question);
-    appendChatMessage("assistant", buildChatAnswer(question));
-    setText("chatStatus", "Respuesta actualizada");
-}
-
-function buildChatAnswer(question) {
+async function askQuestion(question) {
     const bundle = state.currentBundle;
+    appendChatMessage("user", question);
     if (!bundle) {
-        return "Selecciona primero una sesion para responder con contexto del timeline, productos y correlaciones.";
+        appendChatMessage("assistant", "Selecciona primero una sesion para responder con contexto del timeline, productos y correlaciones.");
+        setText("chatStatus", "Sesion no seleccionada");
+        return;
     }
 
-    const lower = question.toLowerCase();
-    const timeline = bundle.timeline && bundle.timeline.timeline ? bundle.timeline.timeline : [];
-    const correlationCount = bundle.correlations ? bundle.correlations.total_correlations || 0 : 0;
-    const uniqueProducts = bundle.products ? bundle.products.unique_products || 0 : 0;
-    const scenarioTitles = (bundle.scenarioIds || [])
-        .map((id) => SCENARIOS.find((item) => item.id === id))
-        .filter(Boolean)
-        .map((item) => item.title);
-    const firstAudio = getFirstAudioExcerpt(timeline);
+    setText("chatStatus", "Consultando...");
+    try {
+        const payload = await postJson("/api/chat/graph", {
+            message: question,
+            session_id: bundle.sessionId,
+            include_debug: true,
+        }, 12000);
 
-    if (lower.includes("resume") || lower.includes("resumen") || lower.includes("sesion")) {
-        return `La sesion ${bundle.sessionId} concentra ${formatNumber(timeline.length)} segmentos, ${formatNumber(correlationCount)} correlaciones y ${formatNumber(uniqueProducts)} productos unicos. ${firstAudio ? `El extracto mas representativo es "${firstAudio}".` : ""}`;
+        appendChatMessage("assistant", payload.answer || "El chat no devolvio respuesta.");
+        if (payload.suggestions && payload.suggestions.length) {
+            state.chatSuggestions = payload.suggestions;
+            renderSuggestedQuestions();
+        }
+        setText("chatStatus", "Respuesta actualizada");
+    } catch (error) {
+        appendChatMessage("assistant", `No pude consultar el chat real: ${error.message}`);
+        setText("chatStatus", "Error en respuesta");
     }
-
-    if (lower.includes("producto")) {
-        return `El producto mas visible es ${getTopProductName(bundle) || "el conjunto de productos detectados"}. Conviene abrir el panel de productos para reforzar la historia con ${formatNumber(uniqueProducts)} referencias unicas.`;
-    }
-
-    if (lower.includes("correl")) {
-        return `La correlacion mas fuerte es ${getTopCorrelation(bundle) || "la principal correlacion disponible"}. Esta sesion acumula ${formatNumber(correlationCount)} hallazgos y cobertura estimada de ${formatPercent(extractCoverage(bundle.metrics || {}, bundle.graphSummary || {}))}.`;
-    }
-
-    if (lower.includes("escenario") || lower.includes("categoria") || lower.includes("operativo")) {
-        return `Los escenarios mas coherentes para esta sesion son ${scenarioTitles.join(", ") || "los escenarios operativos visibles"}. Eso permite conectar la lectura de eventos con productos y correlaciones del caso activo.`;
-    }
-
-    return "Puedo responder desde la sesion activa. Intenta con preguntas sobre resumen, productos, correlaciones o escenarios operativos.";
 }
 
 function appendChatMessage(role, text) {
@@ -1455,7 +1453,30 @@ async function fetchJson(path, timeoutMs = 4000) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const response = await fetch(`${API_BASE}${path}`, { signal: controller.signal });
+        const sep = path.includes("?") ? "&" : "?";
+        const url = `${API_BASE}${path}${sep}_t=${Date.now()}`;
+        const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        return await response.json();
+    } finally {
+        window.clearTimeout(timer);
+    }
+}
+
+async function postJson(path, payload, timeoutMs = 6000) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const response = await fetch(`${API_BASE}${path}`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal,
+        });
         if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
         }

@@ -927,6 +927,8 @@ select:focus {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  position: relative;
+  isolation: isolate;
 }
 
 .chat-header {
@@ -937,6 +939,8 @@ select:focus {
 
 .chat-suggestions {
   margin-bottom: 0;
+  position: relative;
+  z-index: 2;
 }
 
 .chat-debug-panel {
@@ -1080,12 +1084,16 @@ select:focus {
 
 .chat-input-shell {
   margin-top: 2px;
+  position: relative;
+  z-index: 3;
 }
 
 .chat-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
+  position: relative;
+  z-index: 4;
 }
 
 .question-list {
@@ -1142,11 +1150,15 @@ select:focus {
   padding: 9px 11px;
   font-size: 10px;
   min-width: 0;
+  position: relative;
+  z-index: 5;
 }
 
 .chat-form .primary-button {
   padding: 9px 12px;
   font-size: 10px;
+  position: relative;
+  z-index: 5;
 }
 
 .detail-block pre {

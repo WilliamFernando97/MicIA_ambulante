@@ -47,4 +47,16 @@ Thumbs.db
 logs/
 tmp/
 *.log
+
+# Backups de volumenes Docker
 backups/
+backups.rar
+
+# Scripts utilitarios temporales (resultados de evaluacion)
+scripts/capture_full_responses.py
+scripts/export_chat_evaluation_markdown.py
+scripts/chat_eval_extended_results.json
+scripts/chat_full_responses.json
+
+# Guias internas de mockup
+GUIA_VIDEO_MOCKUP.md

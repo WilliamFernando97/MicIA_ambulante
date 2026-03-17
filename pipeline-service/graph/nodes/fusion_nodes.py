@@ -42,6 +42,116 @@ PHARMACY_KEYWORDS = {
     "receta": ["prescripción", "fórmula"],
 }
 
+BUSINESS_EVENT_CATALOG = {
+    "stock_out": {
+        "id": "stock_out",
+        "title": "Quiebre de inventario",
+        "description": "Se detecta falta de stock o indisponibilidad del producto solicitado.",
+        "kind": "business",
+    },
+    "alternative_offered": {
+        "id": "alternative_offered",
+        "title": "Alternativa ofrecida",
+        "description": "El asesor propone un reemplazo o solución frente a una necesidad inicial.",
+        "kind": "business",
+    },
+    "cross_sell": {
+        "id": "cross_sell",
+        "title": "Cross-selling",
+        "description": "Se sugiere un producto complementario dentro de la interacción.",
+        "kind": "business",
+    },
+    "up_sell": {
+        "id": "up_sell",
+        "title": "Up-selling",
+        "description": "Se impulsa una opción de mayor valor o una mejora frente a la opción base.",
+        "kind": "business",
+    },
+    "effective_sale": {
+        "id": "effective_sale",
+        "title": "Venta efectiva",
+        "description": "La interacción cierra con aceptación o intención clara de compra.",
+        "kind": "business",
+    },
+    "lost_sale": {
+        "id": "lost_sale",
+        "title": "Venta perdida",
+        "description": "La interacción muestra rechazo o cierre incompleto de la recomendación.",
+        "kind": "business",
+    },
+    "promotion_mentioned": {
+        "id": "promotion_mentioned",
+        "title": "Promoción mencionada",
+        "description": "Se menciona una promoción, descuento o campaña comercial.",
+        "kind": "business",
+    },
+    "customer_complaint": {
+        "id": "customer_complaint",
+        "title": "Queja o incidencia del cliente",
+        "description": "La interacción contiene señales de defecto, reclamo o molestia del cliente.",
+        "kind": "business",
+    },
+}
+
+SCENARIO_CATALOG = {
+    "disponibilidad-busqueda": {
+        "id": "disponibilidad-busqueda",
+        "title": "Disponibilidad y Busqueda",
+        "description": "Escenarios de busqueda, falta de stock o reemplazo inmediato durante la atencion.",
+        "tone": "sky",
+        "impact": "alto",
+    },
+    "validacion-recetas": {
+        "id": "validacion-recetas",
+        "title": "Validacion de Recetas",
+        "description": "Eventos donde la dispensacion regulada o la precision del producto afecta la respuesta del asesor.",
+        "tone": "purple",
+        "impact": "alto",
+    },
+    "consultas-asesoramiento": {
+        "id": "consultas-asesoramiento",
+        "title": "Consultas y Asesoramiento",
+        "description": "Conversaciones donde se orienta al cliente sobre gripe, higado, piel y alivio complementario.",
+        "tone": "green",
+        "impact": "medio",
+    },
+    "interrupciones": {
+        "id": "interrupciones",
+        "title": "Interrupciones",
+        "description": "Momentos donde la interaccion cambia de necesidad o se abre un nuevo frente de recomendacion.",
+        "tone": "amber",
+        "impact": "medio",
+    },
+    "procesamiento-pagos": {
+        "id": "procesamiento-pagos",
+        "title": "Procesamiento de Pagos",
+        "description": "Cierre comercial, promociones aplicadas y conversion efectiva o mixta de la recomendacion.",
+        "tone": "green",
+        "impact": "bajo",
+    },
+    "productos-especiales": {
+        "id": "productos-especiales",
+        "title": "Productos Especiales",
+        "description": "Productos de mayor especificidad o combinaciones sensibles dentro de la recomendacion.",
+        "tone": "red",
+        "impact": "alto",
+    },
+    "problemas-tecnicos": {
+        "id": "problemas-tecnicos",
+        "title": "Problemas Tecnicos",
+        "description": "Fricciones del pipeline analitico que afectan la lectura consolidada, no la atencion comercial.",
+        "tone": "amber",
+        "impact": "alto",
+    },
+    "seguimiento-recordatorios": {
+        "id": "seguimiento-recordatorios",
+        "title": "Seguimiento y Recordatorios",
+        "description": "Recomendaciones complementarias o continuidad sugerida desde la conversacion comercial.",
+        "tone": "sky",
+        "impact": "bajo",
+    },
+}
+
 
 # ============================================================================
 # NODO: TIMESTAMPING - UNIFICACIÓN AUDIO/VIDEO (LO MÁS IMPORTANTE)
@@ -737,6 +847,13 @@ def final_consolidation_node(state: Dict[str, Any]) -> Dict[str, Any]:
         productos_maestro=productos_maestro,
         gemini_correlation=gemini_correlation,
     )
+    unified_timeline, product_source_summary, business_events, scenarios = _enrich_timeline_with_traceability_layers(
+        timeline=unified_timeline,
+        productos_maestro=productos_maestro,
+        audio_analysis=audio_analysis,
+        warnings=state.get("warnings", []),
+        errors=state.get("errors", []),
+    )
     correlation_metrics = _recalculate_metrics_from_enriched_timeline(
         timeline=unified_timeline,
         fallback_metrics=state.get("correlation_metrics", {}),
@@ -761,6 +878,13 @@ def final_consolidation_node(state: Dict[str, Any]) -> Dict[str, Any]:
         
         # Lista maestra de productos (fusión audio + video)
         "productos_identificados": productos_maestro,
+        "product_source_summary": product_source_summary,
+        "business_events": business_events,
+        "scenarios": scenarios,
+        "scenario_summary": {
+            "total_scenarios": len(scenarios),
+            "scenario_ids": [item.get("id") for item in scenarios],
+        },
         
         # Correlación semántica Gemini
         "gemini_correlation": gemini_correlation,
@@ -798,6 +922,9 @@ def final_consolidation_node(state: Dict[str, Any]) -> Dict[str, Any]:
         **state,
         "unified_timeline": unified_timeline,
         "correlation_metrics": correlation_metrics,
+        "product_source_summary": product_source_summary,
+        "business_events": business_events,
+        "scenarios": scenarios,
         "final_analysis": final_analysis,
     }
 
@@ -947,6 +1074,466 @@ Responde SOLO en JSON:
 
 def _normalize_product_key(value: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9]+", " ", (value or "").lower())).strip()
+
+
+def _get_nested(source: Dict[str, Any], *paths: str) -> Any:
+    for path in paths:
+        current: Any = source
+        found = True
+        for part in path.split("."):
+            if not isinstance(current, dict) or part not in current:
+                found = False
+                break
+            current = current[part]
+        if found and current not in (None, "", []):
+            return current
+    return None
+
+
+def _dedupe_preserve_order(values: List[str]) -> List[str]:
+    output = []
+    seen = set()
+    for value in values or []:
+        cleaned = str(value or "").strip()
+        if not cleaned or cleaned in seen:
+            continue
+        seen.add(cleaned)
+        output.append(cleaned)
+    return output
+
+
+def _match_audio_to_product(text: str, product: Dict[str, Any]) -> bool:
+    normalized_text = _normalize_product_key(text)
+    if not normalized_text:
+        return False
+
+    candidates = [
+        product.get("nombre", ""),
+        product.get("sku_nombre", ""),
+        product.get("sku", ""),
+    ]
+    for candidate in candidates:
+        normalized_candidate = _normalize_product_key(candidate)
+        if not normalized_candidate:
+            continue
+        if normalized_candidate in normalized_text:
+            return True
+        if _token_overlap_ratio(text, candidate) >= 0.72:
+            return True
+    return False
+
+
+def _build_segment_product_evidence(
+    segment: Dict[str, Any],
+    productos_maestro: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    evidence_map: Dict[str, Dict[str, Any]] = {}
+    audio = segment.get("audio") or {}
+    audio_text = str(audio.get("text") or "")
+    correlation = segment.get("correlacion") or {}
+    gemini_parsed = ((segment.get("gemini_context") or {}).get("parsed") or {})
+    visual_note = (
+        gemini_parsed.get("descripcion_escena")
+        or gemini_parsed.get("observaciones")
+        or ""
+    )
+
+    def ensure_entry(product_name: str, base_product: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        key = _normalize_product_key(product_name)
+        if key not in evidence_map:
+            reference = base_product or {}
+            evidence_map[key] = {
+                "product_key": key,
+                "nombre": product_name,
+                "sku": reference.get("sku", ""),
+                "categoria": reference.get("sku_categoria") or reference.get("categoria", ""),
+                "marca": reference.get("sku_marca") or reference.get("marca", ""),
+                "sources": [],
+                "mentioned_audio": False,
+                "seen_video": False,
+                "matched_correlation": False,
+                "phrase_audio": None,
+                "visual_evidence": None,
+                "source_count": 0,
+            }
+        entry = evidence_map[key]
+        if base_product:
+            entry["sku"] = entry.get("sku") or base_product.get("sku", "")
+            entry["categoria"] = entry.get("categoria") or base_product.get("sku_categoria") or base_product.get("categoria", "")
+            entry["marca"] = entry.get("marca") or base_product.get("sku_marca") or base_product.get("marca", "")
+        return entry
+
+    for product in (segment.get("video") or {}).get("productos_vistos", []) or []:
+        name = product.get("nombre") or product.get("name") or product.get("sku") or ""
+        if not name:
+            continue
+        master_match = _find_master_product_match(name, productos_maestro)
+        reference = {
+            **product,
+            **(master_match or {}),
+        }
+        entry = ensure_entry(name, reference)
+        entry["seen_video"] = True
+        entry["visual_evidence"] = entry.get("visual_evidence") or visual_note or product.get("source")
+        sources = ["video"]
+        if product.get("match_type") == "gemini_vision" or product.get("source") == "gemini_vision":
+            sources.append("gemini_vision")
+        entry["sources"] = _dedupe_preserve_order(entry["sources"] + sources)
+
+    for product in productos_maestro or []:
+        if not _match_audio_to_product(audio_text, product):
+            continue
+        name = product.get("nombre") or product.get("sku_nombre") or product.get("sku") or ""
+        if not name:
+            continue
+        entry = ensure_entry(name, product)
+        entry["mentioned_audio"] = True
+        entry["phrase_audio"] = entry.get("phrase_audio") or audio_text
+        entry["sources"] = _dedupe_preserve_order(entry["sources"] + ["audio"])
+
+    if correlation:
+        correlated_names = _dedupe_preserve_order([
+            correlation.get("producto_video"),
+            correlation.get("producto_audio"),
+        ])
+        for correlated_name in correlated_names:
+            if not correlated_name:
+                continue
+            match = _find_master_product_match(correlated_name, productos_maestro)
+            entry = ensure_entry(correlated_name, match)
+            entry["matched_correlation"] = True
+            entry["mentioned_audio"] = entry["mentioned_audio"] or bool(correlation.get("producto_audio"))
+            entry["seen_video"] = entry["seen_video"] or bool(correlation.get("producto_video"))
+            entry["phrase_audio"] = entry.get("phrase_audio") or correlation.get("producto_audio")
+            entry["visual_evidence"] = entry.get("visual_evidence") or "; ".join(
+                [detail for detail in correlation.get("match_details", []) if detail]
+            )
+            entry["sources"] = _dedupe_preserve_order(entry["sources"] + ["correlation"])
+
+    evidence = []
+    for item in evidence_map.values():
+        item["source_count"] = len(item.get("sources", []))
+        evidence.append(item)
+
+    evidence.sort(
+        key=lambda item: (
+            -int(item.get("matched_correlation", False)),
+            -int(item.get("mentioned_audio", False)),
+            -int(item.get("seen_video", False)),
+            -item.get("source_count", 0),
+            item.get("nombre", ""),
+        )
+    )
+    return evidence
+
+
+def _build_source_breakdown(product_evidence: List[Dict[str, Any]]) -> Dict[str, int]:
+    breakdown = {"audio": 0, "video": 0, "gemini_vision": 0, "correlation": 0}
+    for item in product_evidence or []:
+        for source in item.get("sources", []):
+            if source in breakdown:
+                breakdown[source] += 1
+    return breakdown
+
+
+def _summarize_product_sources(
+    timeline: List[Dict[str, Any]],
+    productos_maestro: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    summary_map: Dict[str, Dict[str, Any]] = {}
+
+    for product in productos_maestro or []:
+        key = _normalize_product_key(product.get("nombre") or product.get("sku_nombre") or product.get("sku") or "")
+        if not key:
+            continue
+        summary_map[key] = {
+            "product_key": key,
+            "nombre": product.get("nombre") or product.get("sku_nombre") or "",
+            "sku": product.get("sku", ""),
+            "categoria": product.get("sku_categoria") or product.get("categoria", ""),
+            "marca": product.get("sku_marca") or product.get("marca", ""),
+            "sources": _dedupe_preserve_order(list(product.get("fuentes", []))),
+            "mentioned_audio": bool(product.get("mencionado_audio")),
+            "seen_video": bool(product.get("visto_video")),
+            "matched_correlation": "gemini_correlation" in (product.get("fuentes") or []),
+            "segment_indices": [],
+        }
+
+    for segment in timeline or []:
+        for item in segment.get("product_evidence", []) or []:
+            key = item.get("product_key") or _normalize_product_key(item.get("nombre", ""))
+            if not key:
+                continue
+            current = summary_map.setdefault(
+                key,
+                {
+                    "product_key": key,
+                    "nombre": item.get("nombre", ""),
+                    "sku": item.get("sku", ""),
+                    "categoria": item.get("categoria", ""),
+                    "marca": item.get("marca", ""),
+                    "sources": [],
+                    "mentioned_audio": False,
+                    "seen_video": False,
+                    "matched_correlation": False,
+                    "segment_indices": [],
+                },
+            )
+            current["sources"] = _dedupe_preserve_order(current["sources"] + item.get("sources", []))
+            current["mentioned_audio"] = current["mentioned_audio"] or item.get("mentioned_audio", False)
+            current["seen_video"] = current["seen_video"] or item.get("seen_video", False)
+            current["matched_correlation"] = current["matched_correlation"] or item.get("matched_correlation", False)
+            current["segment_indices"] = _dedupe_preserve_order(
+                current["segment_indices"] + [str(segment.get("segment_idx", 0))]
+            )
+
+    summary = []
+    for item in summary_map.values():
+        item["segment_count"] = len(item.get("segment_indices", []))
+        item["source_summary"] = " + ".join(item.get("sources", [])) or "sin_fuente"
+        summary.append(item)
+
+    summary.sort(
+        key=lambda item: (
+            -int(item.get("matched_correlation", False)),
+            -int(item.get("mentioned_audio", False)),
+            -int(item.get("seen_video", False)),
+            -item.get("segment_count", 0),
+            item.get("nombre", ""),
+        )
+    )
+    return summary
+
+
+def _append_business_event(
+    events: List[Dict[str, Any]],
+    event_id: str,
+    confidence: str,
+    note: str,
+    related_products: List[str],
+) -> None:
+    catalog = BUSINESS_EVENT_CATALOG.get(event_id)
+    if not catalog or any(item.get("id") == event_id for item in events):
+        return
+    events.append({
+        **catalog,
+        "confidence": confidence,
+        "note": note,
+        "related_products": _dedupe_preserve_order(related_products),
+    })
+
+
+def _classify_segment_business_events(segment: Dict[str, Any], audio_analysis: Dict[str, Any]) -> List[Dict[str, Any]]:
+    text = _normalize_product_key((segment.get("audio") or {}).get("text") or "")
+    product_names = [item.get("nombre", "") for item in segment.get("product_evidence", []) or []]
+    related_products = [name for name in product_names if name]
+    events: List[Dict[str, Any]] = []
+
+    if re.search(r"\b(sin stock|agotad|no tenemos|no hay)\b", text):
+        _append_business_event(events, "stock_out", "alta", "Se detecta falta de stock o indisponibilidad.", related_products)
+    if re.search(r"\b(recomiend|alternativ|le puedo ofrecer|en lugar|este de aqu[ií])\b", text) or any(
+        item.get("id") == "stock_out" for item in events
+    ):
+        _append_business_event(events, "alternative_offered", "alta", "El asesor propone una alternativa o reemplazo.", related_products)
+    if "cross" in str((segment.get("correlacion") or {}).get("tipo", "")).lower() or (
+        len(related_products) >= 2 and re.search(r"\b(tambi[eé]n|junto con|complement)\b", text)
+    ):
+        _append_business_event(events, "cross_sell", "media", "Se detecta recomendación complementaria.", related_products)
+    if re.search(r"\b(premium|plus|mejor|m[aá]s completo|superior)\b", text):
+        _append_business_event(events, "up_sell", "media", "Se sugiere una opción de mayor valor.", related_products)
+    if "promoc" in text:
+        _append_business_event(events, "promotion_mentioned", "alta", "La conversación menciona una promoción o campaña.", related_products)
+    if re.search(r"\b(me da|me llevo|listo|procedo con el pago|factura|eso ser[ií]a todo)\b", text):
+        _append_business_event(events, "effective_sale", "alta", "La interacción muestra cierre comercial efectivo.", related_products)
+    if re.search(r"\b(no gracias|ya no|no me llevo|despu[eé]s)\b", text):
+        _append_business_event(events, "lost_sale", "media", "La interacción muestra rechazo o cierre incompleto.", related_products)
+    if re.search(r"\b(defect|queja|reclamo|malo|ca[ií]d|cay[oó])\b", text):
+        _append_business_event(events, "customer_complaint", "media", "Se detecta queja, incidencia o mención de defecto.", related_products)
+
+    return events
+
+
+def _summarize_business_events(
+    timeline: List[Dict[str, Any]],
+    audio_analysis: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    summary_map: Dict[str, Dict[str, Any]] = {}
+
+    for segment in timeline or []:
+        for event in segment.get("business_events", []) or []:
+            key = event.get("id")
+            if not key:
+                continue
+            current = summary_map.setdefault(
+                key,
+                {
+                    **BUSINESS_EVENT_CATALOG.get(key, {"id": key, "title": key, "description": ""}),
+                    "segments": [],
+                    "count_segments": 0,
+                    "related_products": [],
+                    "confidence": event.get("confidence", "media"),
+                    "notes": [],
+                },
+            )
+            current["segments"] = _dedupe_preserve_order(current["segments"] + [str(segment.get("segment_idx", 0))])
+            current["count_segments"] = len(current["segments"])
+            current["related_products"] = _dedupe_preserve_order(
+                current["related_products"] + event.get("related_products", [])
+            )
+            current["notes"] = _dedupe_preserve_order(current["notes"] + [event.get("note", "")])
+
+    interaction_type = str(
+        _get_nested(
+            audio_analysis,
+            "sale_consultation.tipo_interaccion.valor",
+            "sale_consultation.tipo_interaccion",
+            "tipo_interaccion",
+        )
+        or ""
+    ).lower()
+    if interaction_type == "venta_efectiva" and "effective_sale" not in summary_map:
+        summary_map["effective_sale"] = {
+            **BUSINESS_EVENT_CATALOG["effective_sale"],
+            "segments": [],
+            "count_segments": 0,
+            "related_products": [],
+            "confidence": "alta",
+            "notes": ["Inferido desde el análisis de audio."],
+        }
+    if interaction_type in {"mixta", "venta_perdida"} and "lost_sale" not in summary_map:
+        summary_map["lost_sale"] = {
+            **BUSINESS_EVENT_CATALOG["lost_sale"],
+            "segments": [],
+            "count_segments": 0,
+            "related_products": [],
+            "confidence": "media",
+            "notes": ["Inferido desde el análisis de audio."],
+        }
+    if bool(_get_nested(audio_analysis, "promotions.mencion_promocion.hay_mencion")) and "promotion_mentioned" not in summary_map:
+        summary_map["promotion_mentioned"] = {
+            **BUSINESS_EVENT_CATALOG["promotion_mentioned"],
+            "segments": [],
+            "count_segments": 0,
+            "related_products": [],
+            "confidence": "alta",
+            "notes": ["Inferido desde el análisis de audio."],
+        }
+    if bool(_get_nested(audio_analysis, "cross_selling.cross_selling.ocurrio")) and "cross_sell" not in summary_map:
+        summary_map["cross_sell"] = {
+            **BUSINESS_EVENT_CATALOG["cross_sell"],
+            "segments": [],
+            "count_segments": 0,
+            "related_products": [],
+            "confidence": "media",
+            "notes": ["Inferido desde el análisis de audio."],
+        }
+
+    summary = list(summary_map.values())
+    summary.sort(key=lambda item: (-item.get("count_segments", 0), item.get("title", "")))
+    return summary
+
+
+def _classify_segment_scenarios(segment: Dict[str, Any]) -> Tuple[List[str], str]:
+    text = _normalize_product_key((segment.get("audio") or {}).get("text") or "")
+    event_ids = {item.get("id") for item in segment.get("business_events", []) if item.get("id")}
+    product_evidence = segment.get("product_evidence", []) or []
+    categories = {
+        _normalize_product_key(item.get("categoria", ""))
+        for item in product_evidence
+        if item.get("categoria")
+    }
+    names = " ".join(item.get("nombre", "") for item in product_evidence)
+
+    scenario_ids: List[str] = []
+    if {"stock_out", "alternative_offered"} & event_ids:
+        scenario_ids.append("disponibilidad-busqueda")
+    if product_evidence or text:
+        scenario_ids.append("consultas-asesoramiento")
+    if {"effective_sale", "lost_sale", "promotion_mentioned"} & event_ids:
+        scenario_ids.append("procesamiento-pagos")
+    if {"cross_sell", "up_sell"} & event_ids:
+        scenario_ids.append("seguimiento-recordatorios")
+    if re.search(r"\b(receta|presion|mg|iltux|formula)\b", text):
+        scenario_ids.append("validacion-recetas")
+    if re.search(r"\b(tambi[eé]n|adem[aá]s|otro|otra)\b", text) and len(product_evidence) >= 2:
+        scenario_ids.append("interrupciones")
+    if "dermocosmeticos" in categories or re.search(r"roche|anthelios|effaclar|piel|hidratante|bloqueador", names.lower()):
+        scenario_ids.append("productos-especiales")
+
+    deduped = _dedupe_preserve_order(scenario_ids)
+    if not deduped:
+        return [], ""
+
+    notes = []
+    if event_ids:
+        notes.append(f"Eventos detectados: {', '.join(sorted(event_ids))}.")
+    if product_evidence:
+        notes.append(f"Productos con evidencia: {', '.join(item.get('nombre', '') for item in product_evidence[:3])}.")
+    return deduped[:3], " ".join(notes)
+
+
+def _summarize_scenarios(
+    timeline: List[Dict[str, Any]],
+    warnings: List[str],
+    errors: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    summary_map: Dict[str, Dict[str, Any]] = {}
+
+    for segment in timeline or []:
+        for scenario_id in segment.get("scenario_ids", []) or []:
+            catalog = SCENARIO_CATALOG.get(scenario_id)
+            if not catalog:
+                continue
+            current = summary_map.setdefault(
+                scenario_id,
+                {
+                    **catalog,
+                    "segments": [],
+                    "count_segments": 0,
+                    "notes": [],
+                },
+            )
+            current["segments"] = _dedupe_preserve_order(current["segments"] + [str(segment.get("segment_idx", 0))])
+            current["count_segments"] = len(current["segments"])
+            current["notes"] = _dedupe_preserve_order(current["notes"] + [segment.get("scenario_note", "")])
+
+    if warnings or errors:
+        technical = {
+            **SCENARIO_CATALOG["problemas-tecnicos"],
+            "segments": [],
+            "count_segments": 0,
+            "notes": _dedupe_preserve_order(list(warnings or []) + [str(item) for item in errors or []]),
+        }
+        summary_map.setdefault("problemas-tecnicos", technical)
+
+    summary = list(summary_map.values())
+    summary.sort(key=lambda item: (-item.get("count_segments", 0), item.get("title", "")))
+    return summary
+
+
+def _enrich_timeline_with_traceability_layers(
+    timeline: List[Dict[str, Any]],
+    productos_maestro: List[Dict[str, Any]],
+    audio_analysis: Dict[str, Any],
+    warnings: List[str],
+    errors: List[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    enriched = []
+    for segment in timeline or []:
+        current = dict(segment or {})
+        product_evidence = _build_segment_product_evidence(current, productos_maestro)
+        current["product_evidence"] = product_evidence
+        current["source_breakdown"] = _build_source_breakdown(product_evidence)
+        current["business_events"] = _classify_segment_business_events(current, audio_analysis)
+        scenario_ids, scenario_note = _classify_segment_scenarios(current)
+        current["scenario_ids"] = scenario_ids
+        current["scenario_note"] = scenario_note
+        enriched.append(current)
+
+    source_summary = _summarize_product_sources(enriched, productos_maestro)
+    business_events = _summarize_business_events(enriched, audio_analysis)
+    scenarios = _summarize_scenarios(enriched, warnings, errors)
+    return enriched, source_summary, business_events, scenarios
 
 
 def _tokenize_product_name(value: str) -> List[str]:
@@ -1568,6 +2155,10 @@ def neo4j_persist_node(state: Dict[str, Any]) -> Dict[str, Any]:
                 "heard_relations": persist_stats.get("heard_relations", 0),
                 "audio_segments_linked": persist_stats.get("audio_segments_linked", 0),
                 "match_confirmed_relations": persist_stats.get("match_confirmed_relations", 0),
+                "product_evidence_relations": persist_stats.get("product_evidence_relations", 0),
+                "business_events_linked": persist_stats.get("business_events_linked", 0),
+                "scenario_relations": persist_stats.get("scenario_relations", 0),
+                "session_scenarios": persist_stats.get("session_scenarios", 0),
                 "processing_time_ms": processing_time_ms,
             },
         }
